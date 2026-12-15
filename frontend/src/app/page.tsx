@@ -100,7 +100,7 @@ export default function CheckoutPage() {
     <div className="min-h-screen bg-background">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10">
+        <div className="mx-auto flex w-full max-w-[1440px] items-center px-4 py-3.5 sm:px-6 lg:px-10">
           <div className="flex items-center gap-3">
             <div
               aria-hidden="true"
@@ -116,13 +116,6 @@ export default function CheckoutPage() {
                 Stripe Test Mode · THB Guest Checkout
               </p>
             </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-semibold text-primary">
-              <span className="h-2 w-2 rounded-full bg-success" />
-              Secure Session
-            </span>
           </div>
         </div>
       </header>
