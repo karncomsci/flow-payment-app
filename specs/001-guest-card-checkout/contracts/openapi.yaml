@@ -1,0 +1,210 @@
+openapi: 3.1.0
+info:
+  title: Flow Payment App API
+  version: 1.0.0
+  description: Guest Card Checkout (THB) REST API backed by Go Fiber v2, PostgreSQL, and Stripe Test Mode.
+servers:
+  - url: /
+    description: Next.js same-origin proxy (frontend) or Go Fiber backend directly (webhooks/health)
+paths:
+  /health:
+    get:
+      summary: Health check with bounded PostgreSQL ping
+      responses:
+        '200':
+          description: Service and database healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+        '503':
+          description: Service unavailable
+  /api/v1/catalog/skus:
+    get:
+      summary: Search and filter sample THB catalog SKUs (100+ items, ฿10.00-฿199.00)
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: minPriceMinor
+          schema: { type: integer, format: int64, minimum: 1000, maximum: 19900 }
+        - in: query
+          name: maxPriceMinor
+          schema: { type: integer, format: int64, minimum: 1000, maximum: 19900 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        '200':
+          description: Matching catalog items
+  /api/v1/checkout/session:
+    post:
+      summary: Bootstrap guest session cookie and create/update unpaid order
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                skuId: { type: string }
+                startNew: { type: boolean }
+      responses:
+        '200':
+          description: Existing session order returned
+        '201':
+          description: New unpaid order created
+        '409':
+          description: Cannot switch SKU on an order with an active/completed payment
+  /api/v1/payments/intents:
+    post:
+      summary: Reserve payment in PostgreSQL and create/reuse Stripe PaymentIntent
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [orderId, cardholderName, email]
+              properties:
+                orderId: { type: string, format: uuid }
+                cardholderName: { type: string, minLength: 2, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '200':
+          description: Idempotent replay or reusable payable PaymentIntent
+        '201':
+          description: New PaymentIntent created
+        '400':
+          description: Malformed JSON or missing Idempotency-Key
+        '401':
+          description: Missing guest session
+        '403':
+          description: Session ownership or Origin validation failed
+        '409':
+          description: Order already paid, key payload mismatch, or concurrent creating lease active
+        '422':
+          description: Validation error
+        '429':
+          description: Rate limit exceeded
+  /api/v1/payments/{id}:
+    get:
+      summary: Retrieve server-confirmed payment status and receipt (omits card expiry and clientSecret)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Allowlisted payment status / receipt DTO
+        '401':
+          description: Missing guest session
+        '403':
+          description: Not session owner
+        '404':
+          description: Payment not found
+  /api/v1/webhooks/stripe:
+    post:
+      summary: Stripe webhook receiver with raw-body Stripe-Signature verification
+      parameters:
+        - in: header
+          name: Stripe-Signature
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Event processed, deduplicated, or safely ignored
+        '400':
+          description: Invalid Stripe signature or malformed payload
+        '503':
+          description: Transient Stripe/DB failure for retry
+  /api/v1/admin/login:
+    post:
+      summary: Authenticate admin with ADMIN_PASSWORD and issue HttpOnly admin session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Authenticated admin session issued
+        '401':
+          description: Invalid admin password
+        '429':
+          description: Rate limit exceeded
+        '503':
+          description: Admin password not configured
+  /api/v1/admin/logout:
+    post:
+      summary: Clear admin session cookie
+      responses:
+        '200':
+          description: Signed out
+  /api/v1/admin/overview:
+    get:
+      summary: Inspect orders, payment attempts (safe allowlisted metadata only), and webhook events
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Admin summary and transactional tables
+        '401':
+          description: Missing or invalid admin session
+  /api/v1/admin/clear-test-data:
+    post:
+      summary: Atomically clear transactional test records while preserving catalog_skus (blocked in production/live mode)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm:
+                  type: string
+                  enum: [CLEAR_TEST_DATA]
+      responses:
+        '200':
+          description: Transactional test records cleared
+        '400':
+          description: Missing or invalid confirmation token
+        '401':
+          description: Missing or invalid admin session
+        '403':
+          description: Forbidden in production or live payment mode
