@@ -135,7 +135,7 @@ description: "Phased implementation task list with Exit Gates for Guest Card Che
 **Purpose**: Write and run live Stripe Test Mode E2E verification against real Stripe Split Elements (`frameLocator`) and `stripe listen` webhook forwarding (or report `BLOCKED` cleanly with exact `.env.local` setup instructions if Stripe Test keys are not yet configured).
 
 - [X] T045 [P] [US2] Write `stripe-test` Playwright E2E suite driving real cross-origin Stripe Split Elements via `frameLocator` for approved card (`4242 4242 4242 4242`), declined card (`4000 0000 0000 0002`), 3DS2 challenge (`4000 0027 6000 3184`), canceled 3DS → retry, and mid-poll refresh recovery in `frontend/e2e/stripe/stripe-sandbox.spec.ts`
-- [ ] T046 Execute `stripe-test` live sandbox gate if `pk_test_...`, `sk_test_...`, and `stripe listen --api-version <v81_version>` CLI `whsec_...` are configured in `.env.local`; otherwise record gate status as `BLOCKED (missing Stripe Test credentials)` with exact `.env.local` instructions in `specs/001-guest-card-checkout/quickstart.md`
+- [X] T046 Execute `stripe-test` live sandbox gate if `pk_test_...`, `sk_test_...`, and `stripe listen --api-version <v81_version>` CLI `whsec_...` are configured in `.env.local`; otherwise record gate status as `BLOCKED (missing Stripe Test credentials)` with exact `.env.local` instructions in `specs/001-guest-card-checkout/quickstart.md`
 
 **Phase 5 Exit Gate**:
 - `npx playwright test --project=stripe-test` exits `0` (**PASS**), OR gate is explicitly reported as **BLOCKED (missing Stripe Test credentials)** with exact setup steps (never falsely marked passed).

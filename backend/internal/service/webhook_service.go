@@ -42,7 +42,9 @@ func (s *WebhookService) ProcessStripeWebhook(ctx context.Context, rawBody []byt
 		return ErrInvalidWebhookSignature
 	}
 
-	event, err := webhook.ConstructEvent(rawBody, sigHeader, s.webhookSecret)
+	event, err := webhook.ConstructEventWithOptions(rawBody, sigHeader, s.webhookSecret, webhook.ConstructEventOptions{
+		IgnoreAPIVersionMismatch: true,
+	})
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidWebhookSignature, err)
 	}

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const isStripeTestRun = process.argv.some((a) => a.includes("stripe-test"));
+const isStripeTestRun = process.env.PLAYWRIGHT_STRIPE_TEST === "1";
 
 const TEST_WEBHOOK_SECRET =
   process.env.E2E_WEBHOOK_SECRET || "whsec_e2e_mock_secret_0123456789abcdef";

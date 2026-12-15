@@ -18,17 +18,25 @@ async function fillStripeSplitElements(
   cvc = "123"
 ) {
   const numberFrame = page
-    .locator("#stripe-card-number iframe")
+    .locator('#stripe-card-number iframe[name^="__privateStripeFrame"]')
+    .first()
     .contentFrame();
   await numberFrame.locator('input[name="cardnumber"]').fill(cardNumber);
 
   const expiryFrame = page
-    .locator("#stripe-card-expiry iframe")
+    .locator('#stripe-card-expiry iframe[name^="__privateStripeFrame"]')
+    .first()
     .contentFrame();
   await expiryFrame.locator('input[name="exp-date"]').fill(expiry);
 
-  const cvcFrame = page.locator("#stripe-card-cvc iframe").contentFrame();
-  await cvcFrame.locator('input[name="cvc"]').fill(cvc);
+  const cvcFrame = page
+    .locator('#stripe-card-cvc iframe[name^="__privateStripeFrame"]')
+    .first()
+    .contentFrame();
+  const cvcInput = cvcFrame.locator('input[name="cvc"]');
+  await cvcInput.fill(cvc);
+  await cvcInput.blur();
+  await page.waitForTimeout(400);
 }
 
 test.describe("Stripe Test Mode Sandbox (stripe-test)", () => {
@@ -73,7 +81,7 @@ test.describe("Stripe Test Mode Sandbox (stripe-test)", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByLabel("Cardholder Name").fill("Nattapong 3DS");
+    await page.getByLabel("Cardholder Name").fill("Nattapong Chaiya");
     await page.getByLabel("Email for Receipt").fill("nattapong.3ds@example.com");
 
     await fillStripeSplitElements(page, "4000002760003184");
@@ -81,15 +89,12 @@ test.describe("Stripe Test Mode Sandbox (stripe-test)", () => {
 
     // Locate Stripe's in-page 3DS2 challenge modal iframe and click Complete
     const outerChallenge = page
-      .locator('iframe[name^="__privateStripeFrame"]')
-      .last()
-      .contentFrame();
-    const acsFrame = outerChallenge
-      .locator('iframe[id="challengeFrame"], iframe[name="acsFrame"]')
+      .locator('iframe[src*="three-ds-2-challenge"]')
       .first()
       .contentFrame();
+    const acsFrame = outerChallenge.locator("iframe").first().contentFrame();
     await acsFrame
-      .getByRole("button", { name: /Complete/i })
+      .getByRole("button", { name: "Complete" })
       .click({ timeout: 20_000 });
 
     await expect(page.getByTestId("payment-receipt")).toBeVisible({

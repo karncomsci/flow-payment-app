@@ -64,9 +64,6 @@ export async function pollPaymentUntilSettled(
       ) {
         return { timedOut: false, latest };
       }
-      if (latest.status === "requires_payment_method" && latest.failureMessage) {
-        return { timedOut: false, latest };
-      }
     } catch {
       // Continue polling within bounded window on transient network errors
     }
