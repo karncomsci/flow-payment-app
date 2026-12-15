@@ -101,10 +101,12 @@ func OriginCheck(allowedOrigins []string) fiber.Handler {
 			if reqHost != "" && strings.EqualFold(parsed.Host, reqHost) {
 				return c.Next()
 			}
-			// Check X-Forwarded-Host when behind Vercel / reverse proxy.
-			fwdHost := strings.ToLower(strings.TrimSpace(c.Get("X-Forwarded-Host")))
-			if fwdHost != "" && strings.EqualFold(parsed.Host, fwdHost) {
-				return c.Next()
+			// Check X-Forwarded-Host ONLY when behind a trusted proxy.
+			if c.IsProxyTrusted() {
+				fwdHost := strings.ToLower(strings.TrimSpace(c.Get("X-Forwarded-Host")))
+				if fwdHost != "" && strings.EqualFold(parsed.Host, fwdHost) {
+					return c.Next()
+				}
 			}
 		}
 
@@ -141,24 +143,41 @@ type rateEntry struct {
 	resetAt time.Time
 }
 
-// RateLimiter provides an in-memory per-IP fixed-window rate limiter (excluded from Stripe webhook route).
+const maxRateLimitBuckets = 10000
+
+// RateLimiter provides a bounded in-memory per-IP fixed-window rate limiter (excluded from Stripe webhook route).
+// Relies strictly on Fiber's trusted-proxy-aware c.IP() and route pattern c.Route().Path to prevent header/path spoofing and OOM.
 func RateLimiter(maxPerMin int) fiber.Handler {
 	if maxPerMin <= 0 {
 		maxPerMin = 60
 	}
 	var (
-		mu      sync.Mutex
-		buckets = make(map[string]*rateEntry)
+		mu          sync.Mutex
+		buckets     = make(map[string]*rateEntry)
+		lastPruneAt = time.Now()
 	)
 	return func(c *fiber.Ctx) error {
 		ip := c.IP()
-		if fwd := strings.TrimSpace(c.Get("X-Vercel-Forwarded-For")); fwd != "" {
-			ip = strings.TrimSpace(strings.Split(fwd, ",")[0])
+		routePath := c.Path()
+		if r := c.Route(); r != nil && r.Path != "" {
+			routePath = r.Path
 		}
-		key := ip + "|" + c.Path()
+		key := ip + "|" + routePath
 		now := time.Now()
 
 		mu.Lock()
+		if now.Sub(lastPruneAt) >= time.Minute || len(buckets) >= maxRateLimitBuckets {
+			for k, v := range buckets {
+				if now.After(v.resetAt) {
+					delete(buckets, k)
+				}
+			}
+			if len(buckets) >= maxRateLimitBuckets {
+				clear(buckets)
+			}
+			lastPruneAt = now
+		}
+
 		entry, exists := buckets[key]
 		if !exists || now.After(entry.resetAt) {
 			entry = &rateEntry{count: 1, resetAt: now.Add(time.Minute)}

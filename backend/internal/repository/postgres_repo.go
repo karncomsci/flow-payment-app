@@ -336,8 +336,12 @@ func (r *PostgresRepository) ReservePayment(ctx context.Context, in domain.Reser
 				if time.Since(p.UpdatedAt) < creatingLease {
 					return nil, domain.ErrPaymentInProgress
 				}
+				// Atomically claim the stale lease by bumping updated_at so concurrent callers see ErrPaymentInProgress.
+				if _, err := tx.Exec(ctx, `UPDATE payments SET updated_at = NOW() WHERE id = $1 AND status = 'creating'`, p.ID); err != nil {
+					return nil, fmt.Errorf("claim stale creating lease: %w", err)
+				}
 				if err := tx.Commit(ctx); err != nil {
-					return nil, fmt.Errorf("commit stale lease read: %w", err)
+					return nil, fmt.Errorf("commit stale lease claim: %w", err)
 				}
 				return &domain.ReservePaymentResult{
 					Order:              &o,
@@ -372,8 +376,11 @@ func (r *PostgresRepository) ReservePayment(ctx context.Context, in domain.Reser
 			if time.Since(existing.UpdatedAt) < creatingLease {
 				return nil, domain.ErrPaymentInProgress
 			}
+			if _, err := tx.Exec(ctx, `UPDATE payments SET updated_at = NOW() WHERE id = $1 AND status = 'creating'`, existing.ID); err != nil {
+				return nil, fmt.Errorf("claim stale creating lease: %w", err)
+			}
 			if err := tx.Commit(ctx); err != nil {
-				return nil, fmt.Errorf("commit stale creating read: %w", err)
+				return nil, fmt.Errorf("commit stale creating claim: %w", err)
 			}
 			return &domain.ReservePaymentResult{
 				Order:              &o,
@@ -458,8 +465,8 @@ func (r *PostgresRepository) AttachStripeIntent(ctx context.Context, paymentID, 
 	var p domain.Payment
 	err = tx.QueryRow(ctx, `
 		UPDATE payments
-		SET stripe_payment_intent_id = $2,
-		    status = CASE WHEN status = 'succeeded' THEN status ELSE $3 END,
+		SET stripe_payment_intent_id = COALESCE(stripe_payment_intent_id, $2),
+		    status = CASE WHEN status = 'creating' THEN $3 ELSE status END,
 		    updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, order_id, owner_session_hash, stripe_payment_intent_id, cardholder_name, email,
