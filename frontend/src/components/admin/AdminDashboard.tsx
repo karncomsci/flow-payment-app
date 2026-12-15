@@ -1,0 +1,449 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { ErrorAlert } from "@/components/payment/ErrorAlert";
+import {
+  ApiClientError,
+  adminClearTestData,
+  adminLogin,
+  adminLogout,
+  fetchAdminOverview,
+} from "@/lib/api-client";
+import { formatTHB, type AdminOverviewResponse } from "@/types/payment";
+
+export function AdminDashboard() {
+  const [authenticated, setAuthenticated] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [password, setPassword] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearConfirmText, setClearConfirmText] = useState("");
+  const [clearing, setClearing] = useState(false);
+
+  const loadOverview = useCallback(async (status = "", q = "") => {
+    setLoadingData(true);
+    setError(null);
+    try {
+      const data = await fetchAdminOverview({
+        status: status || undefined,
+        q: q.trim() || undefined,
+        limit: 100,
+      });
+      setOverview(data);
+      setAuthenticated(true);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        setAuthenticated(false);
+        setOverview(null);
+      } else {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "Unable to load admin overview."
+        );
+      }
+    } finally {
+      setLoadingData(false);
+      setCheckingAuth(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
+  const handleLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!password) {
+      setError("Please enter the admin password.");
+      return;
+    }
+    setLoginLoading(true);
+    setError(null);
+    try {
+      await adminLogin(password);
+      setPassword("");
+      await loadOverview(statusFilter, searchQuery);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : "Admin login failed."
+      );
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await adminLogout();
+    setAuthenticated(false);
+    setOverview(null);
+    setNotice(null);
+    setShowClearConfirm(false);
+    setClearConfirmText("");
+  };
+
+  const handleClearTestData = async () => {
+    if (clearConfirmText !== "CLEAR_TEST_DATA") return;
+    setClearing(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await adminClearTestData();
+      setNotice(
+        `Cleared test data: ${res.cleared.orders} orders, ${res.cleared.payments} payments, ${res.cleared.webhookEvents} webhook events (catalog preserved).`
+      );
+      setShowClearConfirm(false);
+      setClearConfirmText("");
+      await loadOverview(statusFilter, searchQuery);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Unable to clear test data."
+      );
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Flow Payment Operations
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+            Admin Console
+          </h1>
+        </div>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-muted transition hover:border-primary hover:text-foreground"
+          >
+            Back to Checkout
+          </Link>
+          {authenticated && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition hover:border-danger hover:text-danger"
+            >
+              Sign Out
+            </button>
+          )}
+        </div>
+      </header>
+
+      {error && (
+        <div className="mb-5">
+          <ErrorAlert message={error} />
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className="mb-5 rounded-xl border border-success/40 bg-success-surface px-4 py-3 text-sm font-medium text-success"
+        >
+          {notice}
+        </div>
+      )}
+
+      {checkingAuth ? (
+        <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
+          Checking session...
+        </div>
+      ) : !authenticated ? (
+        <section className="mx-auto max-w-md rounded-2xl border border-border bg-surface p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-foreground">
+            Admin Sign In
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Enter the server-configured admin password to inspect orders,
+            payments, and webhook events.
+          </p>
+          <form onSubmit={handleLogin} className="mt-5 space-y-4">
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="mb-1.5 block text-sm font-medium text-foreground"
+              >
+                Admin Password
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-60"
+            >
+              {loginLoading ? "Signing in..." : "Sign In"}
+            </button>
+          </form>
+        </section>
+      ) : (
+        overview && (
+          <div className="space-y-6">
+            {/* Summary Cards */}
+            <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                <p className="text-xs text-muted">Total Orders</p>
+                <p className="mt-1 text-2xl font-bold text-foreground">
+                  {overview.summary.totalOrders}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                <p className="text-xs text-muted">Paid Orders</p>
+                <p className="mt-1 text-2xl font-bold text-success">
+                  {overview.summary.paidOrders}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                <p className="text-xs text-muted">Unpaid Orders</p>
+                <p className="mt-1 text-2xl font-bold text-foreground">
+                  {overview.summary.unpaidOrders}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                <p className="text-xs text-muted">Confirmed Revenue</p>
+                <p className="mt-1 text-2xl font-bold text-foreground">
+                  {formatTHB(overview.summary.totalRevenueMinor)}
+                </p>
+              </div>
+            </section>
+
+            {/* Filters & Clear Test Data */}
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search ID, name, or email..."
+                  className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
+                />
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="succeeded">succeeded</option>
+                  <option value="requires_payment_method">requires_payment_method</option>
+                  <option value="requires_action">requires_action</option>
+                  <option value="processing">processing</option>
+                  <option value="canceled">canceled</option>
+                  <option value="failed">failed</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={loadingData}
+                  onClick={() => void loadOverview(statusFilter, searchQuery)}
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-60"
+                >
+                  {loadingData ? "Refreshing..." : "Refresh"}
+                </button>
+              </div>
+
+              {overview.summary.canClearTestData && (
+                <button
+                  type="button"
+                  onClick={() => setShowClearConfirm(true)}
+                  className="rounded-xl border border-danger/50 bg-danger-surface px-4 py-2 text-sm font-semibold text-danger transition hover:opacity-90"
+                >
+                  Clear Test Data
+                </button>
+              )}
+            </section>
+
+            {showClearConfirm && overview.summary.canClearTestData && (
+              <section
+                aria-label="Confirm Clear Test Data"
+                className="rounded-2xl border border-danger/40 bg-danger-surface p-5 text-sm text-danger"
+              >
+                <p className="font-semibold">
+                  Confirm Test-Mode Data Reset (Catalog SKUs are preserved)
+                </p>
+                <p className="mt-1 text-xs">
+                  Type <span className="font-mono font-bold">CLEAR_TEST_DATA</span>{" "}
+                  below to permanently remove test orders, payments, idempotency
+                  keys, and webhook events.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <input
+                    type="text"
+                    value={clearConfirmText}
+                    onChange={(e) => setClearConfirmText(e.target.value)}
+                    placeholder="CLEAR_TEST_DATA"
+                    className="rounded-xl border border-danger/40 bg-background px-3 py-2 font-mono text-xs text-foreground"
+                  />
+                  <button
+                    type="button"
+                    disabled={clearing || clearConfirmText !== "CLEAR_TEST_DATA"}
+                    onClick={handleClearTestData}
+                    className="rounded-xl bg-danger px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {clearing ? "Clearing..." : "Confirm Clear"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowClearConfirm(false);
+                      setClearConfirmText("");
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* Payments Table */}
+            <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+              <h2 className="mb-3 text-base font-semibold text-foreground">
+                Payments ({overview.payments.length})
+              </h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border text-muted">
+                    <tr>
+                      <th className="py-2 pr-3">Transaction ID</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Amount</th>
+                      <th className="py-2 pr-3">Cardholder</th>
+                      <th className="py-2 pr-3">Email</th>
+                      <th className="py-2 pr-3">Card</th>
+                      <th className="py-2">Failure</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {overview.payments.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-4 text-center text-muted">
+                          No payments recorded.
+                        </td>
+                      </tr>
+                    ) : (
+                      overview.payments.map((p) => (
+                        <tr key={p.transactionId}>
+                          <td className="py-2.5 pr-3 font-mono">{p.transactionId}</td>
+                          <td className="py-2.5 pr-3 font-medium">{p.status}</td>
+                          <td className="py-2.5 pr-3 font-medium">
+                            {formatTHB(p.amountMinor)}
+                          </td>
+                          <td className="py-2.5 pr-3">{p.cardholderName}</td>
+                          <td className="py-2.5 pr-3">{p.email}</td>
+                          <td className="py-2.5 pr-3">
+                            {p.cardBrand && p.cardLast4
+                              ? `${p.cardBrand.toUpperCase()} **** ${p.cardLast4}`
+                              : "—"}
+                          </td>
+                          <td className="py-2.5 text-danger">
+                            {p.failureCode || "—"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Orders & Webhook Events */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+                <h2 className="mb-3 text-base font-semibold text-foreground">
+                  Orders ({overview.orders.length})
+                </h2>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border text-muted">
+                      <tr>
+                        <th className="py-2 pr-3">Order ID</th>
+                        <th className="py-2 pr-3">Item</th>
+                        <th className="py-2 pr-3">Amount</th>
+                        <th className="py-2">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {overview.orders.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-4 text-center text-muted">
+                            No orders recorded.
+                          </td>
+                        </tr>
+                      ) : (
+                        overview.orders.map((o) => (
+                          <tr key={o.orderId}>
+                            <td className="py-2 pr-3 font-mono">{o.orderId}</td>
+                            <td className="py-2 pr-3">{o.itemName}</td>
+                            <td className="py-2 pr-3">{formatTHB(o.amountMinor)}</td>
+                            <td className="py-2 font-medium">{o.status}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+                <h2 className="mb-3 text-base font-semibold text-foreground">
+                  Webhook Events ({overview.webhookEvents.length})
+                </h2>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border text-muted">
+                      <tr>
+                        <th className="py-2 pr-3">Event ID</th>
+                        <th className="py-2 pr-3">Type</th>
+                        <th className="py-2">Payment ID</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {overview.webhookEvents.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="py-4 text-center text-muted">
+                            No webhook events recorded.
+                          </td>
+                        </tr>
+                      ) : (
+                        overview.webhookEvents.map((ev) => (
+                          <tr key={ev.eventId}>
+                            <td className="py-2 pr-3 font-mono">{ev.eventId}</td>
+                            <td className="py-2 pr-3">{ev.eventType}</td>
+                            <td className="py-2 font-mono">{ev.paymentId || "—"}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </div>
+        )
+      )}
+    </main>
+  );
+}
