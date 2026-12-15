@@ -16,6 +16,8 @@ frontend/coverage/
 frontend/playwright-report/
 frontend/test-results/
 frontend/.playwright/
+test-recordings/
+test-recordings*.zip
 *.tsbuildinfo
 
 # Go

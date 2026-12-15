@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { captureStepScreenshot } from "../artifact-helper";
 import { sendSignedWebhook } from "./webhook-helper";
 
 test.describe("Guest Card Checkout (checkout-mock)", () => {
@@ -30,14 +31,17 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
 
     await page.goto("/");
     await expect(page.getByText(/Server-priced catalog \(120 items/)).toBeVisible();
+    await captureStepScreenshot(page, "checkout-mock", "01-checkout-initial-catalog.png");
 
     // Search & filter catalog
     await page.getByPlaceholder("Search by item name or SKU...").fill("Lab Kit");
     await expect(page.getByRole("radio").first()).toBeVisible();
+    await captureStepScreenshot(page, "checkout-mock", "02-catalog-search-lab-kit.png");
     await page.getByPlaceholder("Search by item name or SKU...").fill("");
     await page.getByLabel("Filter by category").selectOption("Vouchers");
     const firstVoucher = page.getByRole("radio").first();
     await firstVoucher.click();
+    await captureStepScreenshot(page, "checkout-mock", "03-catalog-selected-voucher.png");
 
     // Inline validation check (invalid name & email)
     const nameInput = page.getByLabel("Cardholder Name");
@@ -51,6 +55,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await emailInput.fill("invalid-email");
     await emailInput.blur();
     await expect(page.getByText("Please enter a valid email address.")).toBeVisible();
+    await captureStepScreenshot(page, "checkout-mock", "04-inline-validation-errors.png");
 
     // Valid Thai/Unicode name & email + keyboard Tab order across 5 inputs
     await nameInput.fill("สมชาย ใจดี");
@@ -58,6 +63,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await page.getByLabel("Card Number").fill("4242 4242 4242 4242");
     await page.getByLabel("Expiration Date (MM/YY)").fill("12/30");
     await page.getByLabel("CVV").fill("123");
+    await captureStepScreenshot(page, "checkout-mock", "05-valid-thai-form-filled.png");
 
     // Capture created transactionId & amountMinor from /api/v1/payments/intents response
     const intentPromise = page.waitForResponse(
@@ -78,6 +84,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     // Must show Verifying payment... and NOT receipt before webhook commits
     await expect(page.getByTestId("verifying-banner")).toBeVisible();
     await expect(page.getByTestId("payment-receipt")).toHaveCount(0);
+    await captureStepScreenshot(page, "checkout-mock", "06-verifying-payment-polling.png");
 
     // Deliver signed webhook with unexpanded ch_mock_* charge
     const whRes = await sendSignedWebhook(request, {
@@ -97,6 +104,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await expect(receipt).toContainText("somchai@example.com");
     await expect(receipt).toContainText("VISA **** 4242");
     await expect(receipt).not.toContainText("12/30");
+    await captureStepScreenshot(page, "checkout-mock", "07-server-confirmed-receipt.png");
 
     // PCI & storage hygiene assertions
     const storageDump = await page.evaluate(() => ({
@@ -121,6 +129,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await page.getByRole("button", { name: "Start New Order" }).click();
     await expect(page.getByTestId("payment-receipt")).toHaveCount(0);
     await expect(page.getByLabel("Cardholder Name")).toBeVisible();
+    await captureStepScreenshot(page, "checkout-mock", "08-start-new-order-fresh.png");
   });
 
   test("decline retry on same order, timeout UX with Check Status Again, refresh recovery, dark mode & cross-session isolation", async ({
@@ -152,6 +161,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     };
 
     await expect(page.getByTestId("error-alert")).toContainText("declined");
+    await captureStepScreenshot(page, "checkout-mock", "09-dark-mode-card-declined.png");
 
     // 2. Cross-session isolation: Session B gets 403 on Session A's transactionId
     const ctxB = await browser.newContext();
@@ -177,6 +187,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await expect(timeoutBanner).toBeVisible({ timeout: 10_000 });
     await expect(timeoutBanner).toContainText("Payment is still being verified");
     await expect(timeoutBanner).toContainText(transactionId);
+    await captureStepScreenshot(page, "checkout-mock", "10-dark-mode-verification-timeout.png");
 
     // 4. Send webhook now, click "Check Status Again" -> receipt appears without double charge
     const whRes = await sendSignedWebhook(request, {
@@ -194,5 +205,6 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     // 5. Refresh page recovers confirmed receipt for same session
     await page.reload();
     await expect(page.getByTestId("payment-receipt")).toBeVisible();
+    await captureStepScreenshot(page, "checkout-mock", "11-dark-mode-receipt-recovered-after-refresh.png");
   });
 });

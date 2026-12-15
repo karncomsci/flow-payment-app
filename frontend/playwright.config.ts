@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const isStripeTestRun = process.env.PLAYWRIGHT_STRIPE_TEST === "1";
+const recordArtifacts = process.env.RECORD_ARTIFACTS === "1";
+const outputSubdir = isStripeTestRun ? "stripe-live" : "checkout-mock";
 
 const TEST_WEBHOOK_SECRET =
   process.env.E2E_WEBHOOK_SECRET || "whsec_e2e_mock_secret_0123456789abcdef";
@@ -17,10 +19,32 @@ export default defineConfig({
   retries: 0,
   timeout: 45_000,
   expect: { timeout: 10_000 },
-  reporter: [["list"]],
+  outputDir: recordArtifacts
+    ? `../test-recordings/raw-${outputSubdir}`
+    : "./test-results",
+  reporter: recordArtifacts
+    ? [
+        ["list"],
+        [
+          "html",
+          {
+            open: "never",
+            outputFolder: `../test-recordings/html-report-${outputSubdir}`,
+          },
+        ],
+      ]
+    : [["list"]],
   use: {
     baseURL: "http://127.0.0.1:13000",
     trace: "retain-on-failure",
+    ...(recordArtifacts
+      ? {
+          viewport: { width: 1280, height: 720 },
+          video: { mode: "on", size: { width: 1280, height: 720 } },
+          screenshot: "on",
+          launchOptions: { slowMo: 150 },
+        }
+      : {}),
   },
   projects: [
     {
