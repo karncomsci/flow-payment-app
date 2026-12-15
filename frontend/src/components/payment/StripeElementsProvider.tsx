@@ -84,18 +84,18 @@ function StripeElementsInner({ children }: InnerProps) {
   const elementStyle = useMemo<StripeElementStyle>(
     () => ({
       base: {
-        color: isDark ? "#f8fafc" : "#0f172a",
+        color: isDark ? "#f8fafc" : "#0b192c",
         fontSize: "15px",
         fontFamily:
-          'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          '"Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         "::placeholder": {
           color: isDark ? "#94a3b8" : "#64748b",
         },
-        iconColor: isDark ? "#14b8a6" : "#0f766e",
+        iconColor: isDark ? "#3b82f6" : "#0f52ff",
       },
       invalid: {
-        color: isDark ? "#f87171" : "#b91c1c",
-        iconColor: isDark ? "#f87171" : "#b91c1c",
+        color: isDark ? "#f87171" : "#dc2626",
+        iconColor: isDark ? "#f87171" : "#dc2626",
       },
     }),
     [isDark]

@@ -98,66 +98,89 @@ export default function CheckoutPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Stripe Test Mode · THB Guest Checkout
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Flow Card Checkout
-          </h1>
+    <div className="min-h-screen bg-background">
+      {/* Top Navigation Bar */}
+      <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10">
+          <div className="flex items-center gap-3">
+            <div
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-base font-extrabold text-primary-foreground shadow-sm shadow-primary/30"
+            >
+              F
+            </div>
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                Flow Card Checkout
+              </h1>
+              <p className="text-xs font-medium text-muted">
+                Stripe Test Mode · THB Guest Checkout
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-semibold text-primary sm:inline-flex">
+              <span className="h-2 w-2 rounded-full bg-success" />
+              Secure Session
+            </span>
+            <Link
+              href="/admin"
+              className="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground transition hover:border-primary hover:bg-surface-subtle hover:text-primary"
+            >
+              Admin Console
+            </Link>
+          </div>
         </div>
-        <Link
-          href="/admin"
-          className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-muted transition hover:border-primary hover:text-foreground"
-        >
-          Admin Console
-        </Link>
       </header>
 
-      {pageError && (
-        <div className="mb-6">
-          <ErrorAlert message={pageError} />
-        </div>
-      )}
+      {/* Main Full-Width Container */}
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-6 lg:px-10">
+        {pageError && (
+          <div className="mb-6">
+            <ErrorAlert message={pageError} />
+          </div>
+        )}
 
-      {loading || !order ? (
-        <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
-          Loading checkout...
-        </div>
-      ) : receipt ? (
-        <PaymentReceipt
-          receipt={receipt}
-          itemName={order.itemName}
-          onStartNewOrder={handleStartNewOrder}
-          startingNew={startingNew}
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <CatalogSelector
-              items={catalog}
-              categories={categories}
-              selectedSkuId={order.skuId}
-              disabled={switchingSku || Boolean(order.activeTransactionId)}
-              onSelect={handleSelectSku}
+        {loading || !order ? (
+          <div className="rounded-2xl border border-border bg-surface p-12 text-center text-sm font-medium text-muted shadow-sm">
+            Loading checkout...
+          </div>
+        ) : receipt ? (
+          <div className="mx-auto max-w-2xl">
+            <PaymentReceipt
+              receipt={receipt}
+              itemName={order.itemName}
+              onStartNewOrder={handleStartNewOrder}
+              startingNew={startingNew}
             />
           </div>
-          <div className="lg:col-span-7">
-            <PaymentProvider>
-              {(adapter) => (
-                <CheckoutForm
-                  adapter={adapter}
-                  order={order}
-                  initialTransactionId={order.activeTransactionId}
-                  onPaymentConfirmed={handlePaymentConfirmed}
-                />
-              )}
-            </PaymentProvider>
+        ) : (
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <CatalogSelector
+                items={catalog}
+                categories={categories}
+                selectedSkuId={order.skuId}
+                disabled={switchingSku || Boolean(order.activeTransactionId)}
+                onSelect={handleSelectSku}
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <PaymentProvider>
+                {(adapter) => (
+                  <CheckoutForm
+                    adapter={adapter}
+                    order={order}
+                    initialTransactionId={order.activeTransactionId}
+                    onPaymentConfirmed={handlePaymentConfirmed}
+                  />
+                )}
+              </PaymentProvider>
+            </div>
           </div>
-        </div>
-      )}
-    </main>
+        )}
+      </main>
+    </div>
   );
 }

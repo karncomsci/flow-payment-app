@@ -50,7 +50,6 @@ export function CheckoutForm({
   const pollAbortRef = useRef<AbortController | null>(null);
   const inFlightLockRef = useRef(false);
 
-  // Reset per-order in-memory state when a fresh order is started.
   useEffect(() => {
     activeIdempotencyKeyRef.current = null;
     setFormError(null);
@@ -60,7 +59,6 @@ export function CheckoutForm({
     inFlightLockRef.current = false;
   }, [order.orderId]);
 
-  // Recover active payment status on page reload.
   useEffect(() => {
     if (!initialTransactionId) return;
     let cancelled = false;
@@ -232,13 +230,11 @@ export function CheckoutForm({
       });
 
       if (confirmRes.errorMessage) {
-        // Card declined or 3DS canceled: stay on same order so user can retry with another card.
         activeIdempotencyKeyRef.current = generateIdempotencyKey();
         setFormError(confirmRes.errorMessage);
         return;
       }
 
-      // Never render receipt from browser callback alone — poll until server confirms settlement.
       await runPolling(intent.transactionId);
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -259,20 +255,31 @@ export function CheckoutForm({
   return (
     <section
       aria-label="Payment Details"
-      className="rounded-2xl border border-border bg-surface p-6 shadow-sm"
+      className="rounded-2xl border border-border bg-surface p-6 shadow-md lg:sticky lg:top-24"
     >
-      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">
-            2. Payment Details
-          </h2>
-          <p className="text-sm text-muted">{order.itemName}</p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs uppercase tracking-wide text-muted">Total Due</p>
-          <p className="text-xl font-bold text-foreground" data-testid="order-total">
-            {formatTHB(order.amountMinor)}
-          </p>
+      {/* Selected Order Summary Banner */}
+      <div className="mb-6 rounded-xl border border-primary/20 bg-surface-subtle p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-flex items-center rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+              Step 2 of 2 · Order Summary
+            </span>
+            <h2 className="mt-1.5 truncate text-lg font-bold text-foreground">
+              {order.itemName}
+            </h2>
+            <p className="font-mono text-xs text-muted">{order.skuId}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Total Due
+            </p>
+            <p
+              className="mt-0.5 text-2xl font-extrabold tracking-tight text-primary"
+              data-testid="order-total"
+            >
+              {formatTHB(order.amountMinor)}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -281,7 +288,7 @@ export function CheckoutForm({
           role="status"
           aria-live="polite"
           data-testid="verifying-banner"
-          className="mb-5 flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-medium text-foreground"
+          className="mb-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-surface-subtle px-4 py-3.5 text-sm font-semibold text-primary"
         >
           <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           <span>Verifying payment...</span>
@@ -296,9 +303,9 @@ export function CheckoutForm({
           className="mb-5 space-y-3 rounded-xl border border-warning/40 bg-warning-surface p-4 text-sm text-warning"
         >
           <p className="font-semibold">Payment is still being verified</p>
-          <p className="text-xs">
+          <p className="text-xs leading-relaxed">
             Transaction reference:{" "}
-            <span className="font-mono font-medium">{timedOutTxId}</span>. Do
+            <span className="font-mono font-semibold">{timedOutTxId}</span>. Do
             not submit your card again — check the server status below.
           </p>
           <button
@@ -320,7 +327,7 @@ export function CheckoutForm({
         <div>
           <label
             htmlFor="cardholder-name"
-            className="mb-1.5 block text-sm font-medium text-foreground"
+            className="mb-1.5 block text-sm font-semibold text-foreground"
           >
             Cardholder Name
           </label>
@@ -340,13 +347,13 @@ export function CheckoutForm({
             placeholder="Somchai Jaidee / สมชาย ใจดี"
             aria-invalid={Boolean(nameError)}
             aria-describedby={nameError ? "cardholder-name-error" : undefined}
-            className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
+            className="h-11 w-full rounded-xl border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted transition focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
           />
           {nameError && (
             <p
               id="cardholder-name-error"
               role="alert"
-              className="mt-1 text-xs text-danger"
+              className="mt-1.5 text-xs font-medium text-danger"
             >
               {nameError}
             </p>
@@ -356,7 +363,7 @@ export function CheckoutForm({
         <div>
           <label
             htmlFor="receipt-email"
-            className="mb-1.5 block text-sm font-medium text-foreground"
+            className="mb-1.5 block text-sm font-semibold text-foreground"
           >
             Email for Receipt
           </label>
@@ -376,13 +383,13 @@ export function CheckoutForm({
             placeholder="somchai@example.com"
             aria-invalid={Boolean(emailError)}
             aria-describedby={emailError ? "receipt-email-error" : undefined}
-            className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
+            className="h-11 w-full rounded-xl border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted transition focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
           />
           {emailError && (
             <p
               id="receipt-email-error"
               role="alert"
-              className="mt-1 text-xs text-danger"
+              className="mt-1.5 text-xs font-medium text-danger"
             >
               {emailError}
             </p>
@@ -394,7 +401,7 @@ export function CheckoutForm({
         <button
           type="submit"
           disabled={fieldsDisabled || !adapter.ready}
-          className="mt-2 w-full rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-3 h-12 w-full rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting
             ? "Submitting..."
@@ -403,10 +410,12 @@ export function CheckoutForm({
               : `Pay ${formatTHB(order.amountMinor)}`}
         </button>
 
-        <p className="text-center text-xs text-muted">
-          Card details are collected securely via isolated payment fields. Full
-          card numbers and CVV are never stored by this application.
-        </p>
+        {/* Trust Bar */}
+        <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-border/80 bg-background px-3 py-2.5 text-center text-[11px] font-medium text-muted">
+          <span>256-Bit TLS</span>
+          <span>PCI-DSS Scoped</span>
+          <span>3D Secure 2.0</span>
+        </div>
       </form>
     </section>
   );

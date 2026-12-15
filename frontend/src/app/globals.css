@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #f4f7fe;
   --surface: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --foreground: #0f172a;
-  --muted: #475569;
-  --border: #cbd5e1;
-  --primary: #0f766e;
-  --primary-hover: #115e59;
+  --surface-subtle: #eff4ff;
+  --foreground: #0b192c;
+  --muted: #52637a;
+  --border: #dbe5f5;
+  --primary: #0f52ff;
+  --primary-hover: #0040db;
   --primary-foreground: #ffffff;
-  --success: #047857;
+  --success: #059669;
   --success-surface: #ecfdf5;
-  --danger: #b91c1c;
+  --danger: #dc2626;
   --danger-surface: #fef2f2;
   --warning: #b45309;
   --warning-surface: #fffbeb;
@@ -21,15 +21,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0b1120;
-    --surface: #111827;
-    --surface-subtle: #1e293b;
+    --background: #0b1220;
+    --surface: #111c2e;
+    --surface-subtle: #17253b;
     --foreground: #f8fafc;
     --muted: #94a3b8;
-    --border: #334155;
-    --primary: #14b8a6;
-    --primary-hover: #0d9488;
-    --primary-foreground: #042f2e;
+    --border: #253752;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --primary-foreground: #ffffff;
     --success: #34d399;
     --success-surface: #052e16;
     --danger: #f87171;
@@ -61,6 +61,6 @@ html,
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
