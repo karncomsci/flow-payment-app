@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { CatalogSelector } from "@/components/payment/CatalogSelector";
 import { CheckoutForm } from "@/components/payment/CheckoutForm";
 import { ErrorAlert } from "@/components/payment/ErrorAlert";
@@ -120,16 +119,10 @@ export default function CheckoutPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-semibold text-primary sm:inline-flex">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-semibold text-primary">
               <span className="h-2 w-2 rounded-full bg-success" />
               Secure Session
             </span>
-            <Link
-              href="/admin"
-              className="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground transition hover:border-primary hover:bg-surface-subtle hover:text-primary"
-            >
-              Admin Console
-            </Link>
           </div>
         </div>
       </header>
