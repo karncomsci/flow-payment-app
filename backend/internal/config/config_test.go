@@ -62,6 +62,12 @@ func TestLoad_FailClosedGuards(t *testing.T) {
 		if (&Config{AppEnv: "development", StripeSecretKey: "sk_live_123"}).CanClearTestData() {
 			t.Fatal("expected CanClearTestData=false with sk_live_")
 		}
+		if (&Config{AppEnv: "development", StripeSecretKey: "rk_live_123"}).CanClearTestData() {
+			t.Fatal("expected CanClearTestData=false with rk_live_")
+		}
+		if (&Config{AppEnv: "development", PaymentGatewayMode: "stripe", StripeSecretKey: "unknown"}).CanClearTestData() {
+			t.Fatal("expected CanClearTestData=false with unrecognized Stripe credentials")
+		}
 		if !(&Config{AppEnv: "development", StripeSecretKey: "sk_test_123"}).CanClearTestData() {
 			t.Fatal("expected CanClearTestData=true in development with sk_test_")
 		}

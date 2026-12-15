@@ -143,16 +143,25 @@ export async function fetchAdminOverview(params?: {
   });
 }
 
-export async function adminClearTestData(): Promise<{
-  cleared: {
-    orders: number;
-    payments: number;
-    idempotencyKeys: number;
-    webhookEvents: number;
-  };
-}> {
+interface TestDataDeletionCounts {
+  orders: number;
+  payments: number;
+  idempotencyKeys: number;
+  webhookEvents: number;
+}
+
+export async function adminClearTestData(): Promise<{ cleared: TestDataDeletionCounts }> {
   return requestJSON("/api/v1/admin/clear-test-data", {
     method: "POST",
     body: JSON.stringify({ confirm: "CLEAR_TEST_DATA" }),
+  });
+}
+
+export async function adminDeleteTestOrders(
+  orderIds: string[],
+): Promise<{ deleted: TestDataDeletionCounts }> {
+  return requestJSON("/api/v1/admin/delete-test-orders", {
+    method: "POST",
+    body: JSON.stringify({ confirm: "DELETE_TEST_ORDERS", orderIds }),
   });
 }

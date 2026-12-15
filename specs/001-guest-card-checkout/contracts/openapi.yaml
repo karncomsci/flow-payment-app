@@ -208,3 +208,35 @@ paths:
           description: Missing or invalid admin session
         '403':
           description: Forbidden in production or live payment mode
+  /api/v1/admin/delete-test-orders:
+    post:
+      summary: Delete selected test orders and dependent records atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm, orderIds]
+              properties:
+                confirm:
+                  type: string
+                  enum: [DELETE_TEST_ORDERS]
+                orderIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Deleted row counts for orders, payments, idempotency keys, and webhook events
+        '400':
+          description: Invalid confirmation token or order selection
+        '401':
+          description: Missing or invalid admin session
+        '403':
+          description: Forbidden in production or live payment mode
+        '409':
+          description: A selected order no longer exists or has a payment in progress

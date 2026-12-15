@@ -154,8 +154,8 @@ func Load() (*Config, error) {
 	}, nil
 }
 
-// CanClearTestData enforces fail-closed protection: clearing transactional data is allowed ONLY
-// when APP_ENV is not production AND Stripe credentials are not live (sk_live_*).
+// CanClearTestData permits destructive admin actions only in non-production
+// with the mock gateway or recognized Stripe test credentials.
 func (c *Config) CanClearTestData() bool {
 	if c == nil {
 		return false
@@ -163,10 +163,12 @@ func (c *Config) CanClearTestData() bool {
 	if strings.EqualFold(c.AppEnv, "production") {
 		return false
 	}
-	if strings.HasPrefix(c.StripeSecretKey, "sk_live_") {
+	if strings.HasPrefix(c.StripeSecretKey, "sk_live_") || strings.HasPrefix(c.StripeSecretKey, "rk_live_") {
 		return false
 	}
-	return true
+	return c.PaymentGatewayMode == "mock" ||
+		strings.HasPrefix(c.StripeSecretKey, "sk_test_") ||
+		strings.HasPrefix(c.StripeSecretKey, "rk_test_")
 }
 
 // IsSecureCookie returns true when cookies must set the Secure flag.

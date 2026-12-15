@@ -328,6 +328,10 @@ func (m *memRepo) ClearTestData(context.Context) (*domain.ClearTestDataResult, e
 	return res, nil
 }
 
+func (m *memRepo) DeleteTestOrders(context.Context, []string) (*domain.ClearTestDataResult, error) {
+	return nil, domain.ErrNotFound
+}
+
 // TestVercelAdapterContract simulates Vercel Go Serverless invoking Handler(w, r) with
 // RequestURI="" and RequestURI="/api/index.go" across all checkout, webhook, and admin routes.
 func TestVercelAdapterContract(t *testing.T) {

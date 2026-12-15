@@ -124,4 +124,5 @@ type Repository interface {
 	// Admin
 	GetAdminOverview(ctx context.Context, filter AdminFilter) (*AdminOverview, error)
 	ClearTestData(ctx context.Context) (*ClearTestDataResult, error)
+	DeleteTestOrders(ctx context.Context, orderIDs []string) (*ClearTestDataResult, error)
 }

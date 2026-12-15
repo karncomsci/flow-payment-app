@@ -43,3 +43,16 @@ func TestAdminService_FailClosedClearTestData(t *testing.T) {
 		t.Fatal("expected summary.canClearTestData=true")
 	}
 }
+
+func TestAdminService_RejectsInvalidTestOrderSelection(t *testing.T) {
+	svc := NewAdminService(&fakeRepo{}, true)
+	const id = "00000000-0000-4000-8000-000000000001"
+	if _, err := svc.DeleteTestOrders(context.Background(), ClearTestDataConfirmToken, []string{id}); !errors.Is(err, ErrInvalidClearConfirm) {
+		t.Fatalf("expected the selected-orders confirmation token, got %v", err)
+	}
+	for _, ids := range [][]string{nil, {"invalid"}, {id, id}} {
+		if _, err := svc.DeleteTestOrders(context.Background(), DeleteTestOrdersConfirmToken, ids); !errors.Is(err, ErrInvalidTestOrderIDs) {
+			t.Errorf("expected invalid test order IDs for %v, got %v", ids, err)
+		}
+	}
+}

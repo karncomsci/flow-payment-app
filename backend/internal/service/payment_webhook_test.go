@@ -137,6 +137,10 @@ func (f *fakeRepo) ClearTestData(context.Context) (*domain.ClearTestDataResult, 
 	return &domain.ClearTestDataResult{Orders: 1, Payments: 1}, nil
 }
 
+func (f *fakeRepo) DeleteTestOrders(_ context.Context, orderIDs []string) (*domain.ClearTestDataResult, error) {
+	return &domain.ClearTestDataResult{Orders: int64(len(orderIDs))}, nil
+}
+
 func signTestWebhook(payload []byte, secret string, ts int64) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(strconv.FormatInt(ts, 10)))

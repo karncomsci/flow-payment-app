@@ -831,26 +831,76 @@ func (r *PostgresRepository) GetAdminOverview(ctx context.Context, filter domain
 }
 
 func (r *PostgresRepository) ClearTestData(ctx context.Context) (*domain.ClearTestDataResult, error) {
+	return r.clearTestData(ctx, nil)
+}
+
+func (r *PostgresRepository) DeleteTestOrders(ctx context.Context, orderIDs []string) (*domain.ClearTestDataResult, error) {
+	if len(orderIDs) == 0 {
+		return nil, domain.ErrNotFound
+	}
+	return r.clearTestData(ctx, orderIDs)
+}
+
+func (r *PostgresRepository) clearTestData(ctx context.Context, orderIDs []string) (*domain.ClearTestDataResult, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin clear test data tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Delete in FK-safe order; never touches catalog_skus.
-	evTag, err := tx.Exec(ctx, `DELETE FROM stripe_webhook_events`)
+	if orderIDs != nil {
+		// Lock orders before checking payments so checkout cannot reserve a new payment during deletion.
+		rows, err := tx.Query(ctx, `SELECT id FROM orders WHERE id = ANY($1::text[]::uuid[]) ORDER BY id FOR UPDATE`, orderIDs)
+		if err != nil {
+			return nil, fmt.Errorf("lock selected test orders: %w", err)
+		}
+		locked, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, fmt.Errorf("read selected test orders: %w", err)
+		}
+		if len(locked) != len(orderIDs) {
+			return nil, domain.ErrNotFound
+		}
+
+		rows, err = tx.Query(ctx, `SELECT status FROM payments WHERE order_id = ANY($1::text[]::uuid[]) ORDER BY id FOR UPDATE`, orderIDs)
+		if err != nil {
+			return nil, fmt.Errorf("lock payments for selected test orders: %w", err)
+		}
+		statuses, err := pgx.CollectRows(rows, pgx.RowTo[domain.PaymentStatus])
+		if err != nil {
+			return nil, fmt.Errorf("read payments for selected test orders: %w", err)
+		}
+		for _, status := range statuses {
+			if !status.IsTerminal() {
+				return nil, domain.ErrPaymentInProgress
+			}
+		}
+	}
+
+	// A nil list is used only by the full reset. Delete children before their parent rows.
+	evTag, err := tx.Exec(ctx, `
+		DELETE FROM stripe_webhook_events
+		WHERE $1::text[] IS NULL OR payment_id IN (
+			SELECT id FROM payments WHERE order_id = ANY($1::text[]::uuid[])
+		)
+	`, orderIDs)
 	if err != nil {
 		return nil, fmt.Errorf("delete stripe_webhook_events: %w", err)
 	}
-	idemTag, err := tx.Exec(ctx, `DELETE FROM idempotency_keys`)
+	idemTag, err := tx.Exec(ctx, `
+		DELETE FROM idempotency_keys
+		WHERE $1::text[] IS NULL OR payment_id IN (
+			SELECT id FROM payments WHERE order_id = ANY($1::text[]::uuid[])
+		)
+	`, orderIDs)
 	if err != nil {
 		return nil, fmt.Errorf("delete idempotency_keys: %w", err)
 	}
-	payTag, err := tx.Exec(ctx, `DELETE FROM payments`)
+	payTag, err := tx.Exec(ctx, `DELETE FROM payments WHERE $1::text[] IS NULL OR order_id = ANY($1::text[]::uuid[])`, orderIDs)
 	if err != nil {
 		return nil, fmt.Errorf("delete payments: %w", err)
 	}
-	ordTag, err := tx.Exec(ctx, `DELETE FROM orders`)
+	ordTag, err := tx.Exec(ctx, `DELETE FROM orders WHERE $1::text[] IS NULL OR id = ANY($1::text[]::uuid[])`, orderIDs)
 	if err != nil {
 		return nil, fmt.Errorf("delete orders: %w", err)
 	}

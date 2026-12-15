@@ -1,4 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import path from "node:path";
+import { recordingsRoot } from "./e2e/artifact-helper";
 
 const isStripeTestRun = process.env.PLAYWRIGHT_STRIPE_TEST === "1";
 const recordArtifacts = process.env.RECORD_ARTIFACTS === "1";
@@ -20,7 +22,7 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 10_000 },
   outputDir: recordArtifacts
-    ? `../test-recordings/raw-${outputSubdir}`
+    ? path.join(recordingsRoot, `raw-${outputSubdir}`)
     : "./test-results",
   reporter: recordArtifacts
     ? [
@@ -29,7 +31,7 @@ export default defineConfig({
           "html",
           {
             open: "never",
-            outputFolder: `../test-recordings/html-report-${outputSubdir}`,
+            outputFolder: path.join(recordingsRoot, `html-report-${outputSubdir}`),
           },
         ],
       ]
@@ -85,7 +87,7 @@ export default defineConfig({
           },
         },
         {
-          command: "pnpm exec next dev --hostname 127.0.0.1 --port 13000",
+          command: "node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 13000",
           cwd: ".",
           url: "http://127.0.0.1:13000",
           reuseExistingServer: false,

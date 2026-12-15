@@ -171,7 +171,7 @@
 
 ### 10. `POST /api/v1/admin/clear-test-data`
 - **Purpose**: Atomically delete transactional test records (`stripe_webhook_events`, `idempotency_keys`, `payments`, `orders`) while preserving `catalog_skus`.
-- **Auth & Fail-Closed Guard**: Requires valid `flow_admin_session` cookie, `Origin`/`Referer` check, and explicit confirmation body `{ "confirm": "CLEAR_TEST_DATA" }` (`DisallowUnknownFields`). Allowed **ONLY** when `APP_ENV != "production"` AND `STRIPE_SECRET_KEY` does not start with `sk_live_`; returns `403 Forbidden` otherwise.
+- **Auth & Fail-Closed Guard**: Requires a valid `flow_admin_session` cookie, an allowed `Origin`/`Referer`, and explicit confirmation `{ "confirm": "CLEAR_TEST_DATA" }`. Allowed in non-production with the mock gateway or a Stripe test key. Live Stripe credentials and production environments receive `403 Forbidden`.
 - **Response `200 OK`**:
   ```json
   {
@@ -183,3 +183,9 @@
     }
   }
   ```
+
+### 11. `POST /api/v1/admin/delete-test-orders`
+
+Requires the same admin session, origin check, and test-mode guard as full reset. The request must contain `confirm: "DELETE_TEST_ORDERS"` and an `orderIds` array of 1 to 100 distinct UUIDs.
+
+The endpoint atomically deletes those orders and their related payments, payment idempotency keys, and webhook records from the app. If an order is missing or has a non-terminal payment, it returns `409 Conflict` and preserves the whole selection. Catalog SKUs and unselected orders are preserved. A successful response contains the same row counts as full reset under the `deleted` key.

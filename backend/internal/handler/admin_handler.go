@@ -142,3 +142,35 @@ func (h *AdminHandler) ClearTestData(c *fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{"cleared": result})
 }
+
+// DeleteTestOrders handles POST /api/v1/admin/delete-test-orders.
+func (h *AdminHandler) DeleteTestOrders(c *fiber.Ctx) error {
+	if err := h.sessionMgr.VerifyAdminSession(c.Cookies(auth.AdminCookieName)); err != nil {
+		return writeError(c, fiber.StatusUnauthorized, "ADMIN_AUTH_REQUIRED", "Admin authentication is required.", nil)
+	}
+
+	var req struct {
+		Confirm  string   `json:"confirm"`
+		OrderIDs []string `json:"orderIds"`
+	}
+	if err := decodeStrictJSON(c.Body(), &req); err != nil {
+		return writeError(c, fiber.StatusBadRequest, "INVALID_JSON", "Invalid deletion payload.", nil)
+	}
+	result, err := h.adminSvc.DeleteTestOrders(c.UserContext(), req.Confirm, req.OrderIDs)
+	switch {
+	case err == nil:
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{"deleted": result})
+	case errors.Is(err, service.ErrClearTestDataForbidden):
+		return writeError(c, fiber.StatusForbidden, "CLEAR_FORBIDDEN", "Deleting test orders is disabled in production or live mode.", nil)
+	case errors.Is(err, service.ErrInvalidClearConfirm):
+		return writeError(c, fiber.StatusBadRequest, "INVALID_CONFIRMATION", "Confirmation must equal DELETE_TEST_ORDERS.", nil)
+	case errors.Is(err, service.ErrInvalidTestOrderIDs):
+		return writeError(c, fiber.StatusBadRequest, "INVALID_ORDER_IDS", "Select between 1 and 100 distinct order IDs.", nil)
+	case errors.Is(err, domain.ErrNotFound):
+		return writeError(c, fiber.StatusConflict, "ORDER_SELECTION_CHANGED", "One or more selected orders are no longer available. Refresh the list and try again.", nil)
+	case errors.Is(err, domain.ErrPaymentInProgress):
+		return writeError(c, fiber.StatusConflict, "PAYMENT_IN_PROGRESS", "A selected order has a payment in progress. Wait until it finishes or deselect that order.", nil)
+	default:
+		return writeError(c, fiber.StatusInternalServerError, "INTERNAL_ERROR", "Unable to delete test orders.", nil)
+	}
+}

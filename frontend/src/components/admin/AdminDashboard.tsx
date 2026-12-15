@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ErrorAlert } from "@/components/payment/ErrorAlert";
 import {
   ApiClientError,
   adminClearTestData,
+  adminDeleteTestOrders,
   adminLogin,
   adminLogout,
   fetchAdminOverview,
@@ -28,10 +29,15 @@ export function AdminDashboard() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearConfirmText, setClearConfirmText] = useState("");
   const [clearing, setClearing] = useState(false);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [deletingOrders, setDeletingOrders] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
 
   const loadOverview = useCallback(async (status = "", q = "") => {
     setLoadingData(true);
     setError(null);
+    setSelectedOrderIds([]);
     try {
       const data = await fetchAdminOverview({
         status: status || undefined,
@@ -89,6 +95,7 @@ export function AdminDashboard() {
     setNotice(null);
     setShowClearConfirm(false);
     setClearConfirmText("");
+    setSelectedOrderIds([]);
   };
 
   const handleClearTestData = async () => {
@@ -112,6 +119,25 @@ export function AdminDashboard() {
       );
     } finally {
       setClearing(false);
+    }
+  };
+
+  const handleDeleteTestOrders = async () => {
+    if (selectedOrderIds.length === 0 || deletingOrders) return;
+    setDeletingOrders(true);
+    setDeleteError(null);
+    setNotice(null);
+    try {
+      const { deleted } = await adminDeleteTestOrders(selectedOrderIds);
+      deleteDialog.current?.close();
+      setNotice(`Deleted ${deleted.orders} test order${deleted.orders === 1 ? "" : "s"} and ${deleted.payments} related payments.`);
+      await loadOverview(statusFilter, searchQuery);
+    } catch (err) {
+      setDeleteError(
+        err instanceof ApiClientError ? err.message : "Unable to delete test orders."
+      );
+    } finally {
+      setDeletingOrders(false);
     }
   };
 
@@ -372,13 +398,70 @@ export function AdminDashboard() {
             {/* Orders & Webhook Events */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-                <h2 className="mb-3 text-base font-semibold text-foreground">
-                  Orders ({overview.orders.length})
-                </h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-foreground">
+                    Orders ({overview.orders.length})
+                  </h2>
+                  {overview.summary.canClearTestData && (
+                    <button
+                      type="button"
+                      disabled={selectedOrderIds.length === 0 || clearing || loadingData || deletingOrders}
+                      onClick={() => {
+                        setDeleteError(null);
+                        deleteDialog.current?.showModal();
+                      }}
+                      className="rounded-xl border border-danger/50 bg-danger-surface px-3 py-2 text-xs font-semibold text-danger disabled:opacity-50"
+                    >
+                      Delete Selected ({selectedOrderIds.length})
+                    </button>
+                  )}
+                </div>
+                {overview.summary.canClearTestData && (
+                  <dialog
+                    ref={deleteDialog}
+                    aria-labelledby="delete-test-orders-title"
+                    aria-describedby="delete-test-orders-description"
+                    onCancel={(event) => {
+                      if (deletingOrders) event.preventDefault();
+                    }}
+                    className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/60"
+                  >
+                    <h3 id="delete-test-orders-title" className="text-base font-semibold">
+                      Delete {selectedOrderIds.length === 1 ? "this test order" : `${selectedOrderIds.length} test orders`}?
+                    </h3>
+                    {selectedOrderIds.length === 1 && (
+                      <p className="mt-2 break-all font-mono text-xs">{selectedOrderIds[0]}</p>
+                    )}
+                    <p id="delete-test-orders-description" className="mt-2 text-sm text-muted">
+                      The selected orders and their related payments and webhook records will be permanently deleted from this app.
+                    </p>
+                    {deleteError && <div className="mt-3"><ErrorAlert message={deleteError} /></div>}
+                    <div className="mt-5 flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        autoFocus
+                        disabled={deletingOrders}
+                        onClick={() => deleteDialog.current?.close()}
+                        className="rounded-xl border border-border bg-surface px-4 py-2 text-sm disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingOrders}
+                        onClick={handleDeleteTestOrders}
+                        className="rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                      >
+                        {deletingOrders ? "Deleting..." : "Delete Test Data"}
+                      </button>
+                    </div>
+                  </dialog>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-border text-muted">
                       <tr>
+                        {overview.summary.canClearTestData && <th scope="col" className="py-2 pr-3">Select</th>}
                         <th className="py-2 pr-3">Order ID</th>
                         <th className="py-2 pr-3">Item</th>
                         <th className="py-2 pr-3">Amount</th>
@@ -388,13 +471,29 @@ export function AdminDashboard() {
                     <tbody className="divide-y divide-border">
                       {overview.orders.length === 0 ? (
                         <tr>
-                          <td colSpan={4} className="py-4 text-center text-muted">
+                          <td colSpan={overview.summary.canClearTestData ? 5 : 4} className="py-4 text-center text-muted">
                             No orders recorded.
                           </td>
                         </tr>
                       ) : (
                         overview.orders.map((o) => (
                           <tr key={o.orderId}>
+                            {overview.summary.canClearTestData && (
+                              <td className="py-2 pr-3">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select order ${o.orderId}`}
+                                  checked={selectedOrderIds.includes(o.orderId)}
+                                  disabled={clearing || loadingData || deletingOrders}
+                                  onChange={(event) => {
+                                    const checked = event.target.checked;
+                                    setSelectedOrderIds((ids) => checked
+                                      ? [...ids, o.orderId]
+                                      : ids.filter((id) => id !== o.orderId));
+                                  }}
+                                />
+                              </td>
+                            )}
                             <td className="py-2 pr-3 font-mono">{o.orderId}</td>
                             <td className="py-2 pr-3">{o.itemName}</td>
                             <td className="py-2 pr-3">{formatTHB(o.amountMinor)}</td>

@@ -51,7 +51,9 @@ func (s *stubRepo) CreateOrder(context.Context, string, *domain.CatalogSKU) (*do
 func (s *stubRepo) UpdateOrderSKUIfUnpaidNoActivePayment(context.Context, string, string, *domain.CatalogSKU) (*domain.Order, error) {
 	return nil, domain.ErrOrderHasActivePayment
 }
-func (s *stubRepo) GetOrderByID(context.Context, string) (*domain.Order, error) { return nil, domain.ErrNotFound }
+func (s *stubRepo) GetOrderByID(context.Context, string) (*domain.Order, error) {
+	return nil, domain.ErrNotFound
+}
 func (s *stubRepo) ReservePayment(context.Context, domain.ReservePaymentInput, time.Duration) (*domain.ReservePaymentResult, error) {
 	return nil, s.reserveErr
 }
@@ -84,6 +86,10 @@ func (s *stubRepo) GetAdminOverview(context.Context, domain.AdminFilter) (*domai
 }
 func (s *stubRepo) ClearTestData(context.Context) (*domain.ClearTestDataResult, error) {
 	return &domain.ClearTestDataResult{}, nil
+}
+
+func (s *stubRepo) DeleteTestOrders(context.Context, []string) (*domain.ClearTestDataResult, error) {
+	return &domain.ClearTestDataResult{Orders: 1}, nil
 }
 
 func TestHandlers_ErrorAndSecurityPaths(t *testing.T) {
@@ -252,5 +258,13 @@ func TestHandlers_ErrorAndSecurityPaths(t *testing.T) {
 	resp, _ = prodApp.Test(pClear)
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 clear-test-data in production, got %d", resp.StatusCode)
+	}
+
+	pDelete := httptest.NewRequest(http.MethodPost, "/api/v1/admin/delete-test-orders", bytes.NewBufferString(`{"confirm":"DELETE_TEST_ORDERS","orderIds":["00000000-0000-4000-8000-000000000001"]}`))
+	pDelete.Header.Set("Content-Type", "application/json")
+	pDelete.AddCookie(pAdminCookie)
+	resp, _ = prodApp.Test(pDelete)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 delete-test-orders in production, got %d", resp.StatusCode)
 	}
 }

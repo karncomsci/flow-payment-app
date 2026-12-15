@@ -152,6 +152,37 @@ func TestPostgres_ConcurrentReserveAndWebhookAtomicity(t *testing.T) {
 		t.Fatalf("expected order status=paid, got %+v err=%v", paidOrder, err)
 	}
 
+	active, err := repo.CreateOrder(ctx, ownerHash, sku)
+	if err != nil {
+		t.Fatalf("CreateOrder for active payment: %v", err)
+	}
+	if _, err := repo.ReservePayment(ctx, domain.ReservePaymentInput{
+		OrderID:          active.ID,
+		OwnerSessionHash: ownerHash,
+		IdempotencyKey:   "idem_active_" + active.ID,
+		RequestHash:      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		CardholderName:   "Test Checkout",
+		Email:            "test@example.com",
+	}, 20*time.Second); err != nil {
+		t.Fatalf("ReservePayment for active order: %v", err)
+	}
+	if _, err := repo.DeleteTestOrders(ctx, []string{order.ID, active.ID}); !errors.Is(err, domain.ErrPaymentInProgress) {
+		t.Fatalf("expected open payment to block the whole deletion, got %v", err)
+	}
+	if _, err := repo.GetOrderByID(ctx, order.ID); err != nil {
+		t.Fatalf("blocked deletion changed another order: %v", err)
+	}
+	deleted, err := repo.DeleteTestOrders(ctx, []string{order.ID})
+	if err != nil || deleted.Orders != 1 || deleted.Payments != 1 || deleted.IdempotencyKeys != 1 || deleted.WebhookEvents != 1 {
+		t.Fatalf("selected deletion: counts=%+v err=%v", deleted, err)
+	}
+	if _, err := repo.GetOrderByID(ctx, order.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("expected selected order to be gone, got %v", err)
+	}
+	if _, err := repo.GetOrderByID(ctx, active.ID); err != nil {
+		t.Fatalf("unselected order was changed: %v", err)
+	}
+
 	// Admin ClearTestData deletes transactional rows but preserves >= 100 catalog SKUs
 	if _, err := repo.ClearTestData(ctx); err != nil {
 		t.Fatalf("ClearTestData: %v", err)

@@ -124,6 +124,12 @@ func NewFiberApp(deps Dependencies) (*fiber.App, error) {
 		middleware.RequireJSONAndBodyLimit(middleware.MaxClientJSONBodyBytes, true),
 		adminH.ClearTestData,
 	)
+	admin.Post("/delete-test-orders",
+		clientRateLimit,
+		originCheck,
+		middleware.RequireJSONAndBodyLimit(middleware.MaxClientJSONBodyBytes, true),
+		adminH.DeleteTestOrders,
+	)
 
 	return app, nil
 }
