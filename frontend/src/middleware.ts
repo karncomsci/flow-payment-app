@@ -11,7 +11,6 @@ export function middleware(request: NextRequest) {
   const scriptSrc = [
     "'self'",
     `'nonce-${nonce}'`,
-    "'strict-dynamic'",
     "https://js.stripe.com",
     "https://m.stripe.network",
     ...(isDev ? ["'unsafe-eval'"] : []),

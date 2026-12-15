@@ -1,67 +1,12 @@
 package handler
 
 import (
-	"context"
 	"net/http"
-	"sync"
-	"time"
 
-	"github.com/flow-payment-app/backend/internal/app"
-	"github.com/flow-payment-app/backend/internal/config"
-	"github.com/flow-payment-app/backend/internal/db"
-	"github.com/flow-payment-app/backend/internal/repository"
-	"github.com/gofiber/fiber/v2/middleware/adaptor"
+	"github.com/flow-payment-app/backend/vercelbridge"
 )
-
-var (
-	initMu         sync.Mutex
-	cachedHandler  http.Handler
-)
-
-func getOrInitHandler() (http.Handler, error) {
-	initMu.Lock()
-	defer initMu.Unlock()
-
-	if cachedHandler != nil {
-		return cachedHandler, nil
-	}
-
-	cfg, err := config.Load()
-	if err != nil {
-		return nil, err
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	pool, err := db.GetOrInitPool(ctx, cfg.DatabaseURL)
-	if err != nil {
-		return nil, err
-	}
-
-	repo := repository.NewPostgresRepository(pool)
-	fiberApp, err := app.NewFiberApp(app.Dependencies{
-		Config: cfg,
-		Repo:   repo,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	cachedHandler = adaptor.FiberApp(fiberApp)
-	return cachedHandler, nil
-}
 
 // Handler is the sole Vercel Go Serverless entrypoint.
-// Normalizes r.RequestURI = r.URL.String() before forwarding to cached adaptor.FiberApp(app).
 func Handler(w http.ResponseWriter, r *http.Request) {
-	h, err := getOrInitHandler()
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"error":{"code":"INIT_ERROR","message":"Service temporarily unavailable."}}`))
-		return
-	}
-	r.RequestURI = r.URL.String()
-	h.ServeHTTP(w, r)
+	vercelbridge.ServeHTTP(w, r)
 }
