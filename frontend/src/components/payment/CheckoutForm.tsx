@@ -409,13 +409,6 @@ export function CheckoutForm({
               ? "Verifying payment..."
               : `Pay ${formatTHB(order.amountMinor)}`}
         </button>
-
-        {/* Trust Bar */}
-        <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-border/80 bg-background px-3 py-2.5 text-center text-[11px] font-medium text-muted">
-          <span>256-Bit TLS</span>
-          <span>PCI-DSS Scoped</span>
-          <span>3D Secure 2.0</span>
-        </div>
       </form>
     </section>
   );

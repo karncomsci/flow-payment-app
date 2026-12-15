@@ -108,14 +108,9 @@ export default function CheckoutPage() {
             >
               F
             </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-                Flow Card Checkout
-              </h1>
-              <p className="text-xs font-medium text-muted">
-                Stripe Test Mode · THB Guest Checkout
-              </p>
-            </div>
+            <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              Flow Card Checkout
+            </h1>
           </div>
         </div>
       </header>
