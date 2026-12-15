@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { loadStripe, type Stripe, type StripeElementStyle } from "@stripe/stripe-js/pure";
+import { loadStripe } from "@stripe/stripe-js/pure";
+import type { Stripe, StripeElementStyle } from "@stripe/stripe-js";
 import {
   CardCvcElement,
   CardExpiryElement,
