@@ -106,9 +106,15 @@ func (h *Handler) ListCatalogSKUs(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(result)
 }
 
-type checkoutSessionRequest struct {
+type checkoutSessionItem struct {
 	SKUID    string `json:"skuId"`
-	StartNew bool   `json:"startNew"`
+	Quantity int    `json:"quantity"`
+}
+
+type checkoutSessionRequest struct {
+	SKUID    string                `json:"skuId"`
+	Items    []checkoutSessionItem `json:"items"`
+	StartNew bool                  `json:"startNew"`
 }
 
 // BootstrapCheckoutSession handles POST /api/v1/checkout/session.
@@ -140,11 +146,25 @@ func (h *Handler) BootstrapCheckoutSession(c *fiber.Ctx) error {
 		})
 	}
 
-	out, err := h.checkoutSvc.BootstrapOrUpdateSession(c.UserContext(), ownerHash, req.SKUID, req.StartNew)
+	var items []service.CheckoutItemRequest
+	if req.Items != nil {
+		items = make([]service.CheckoutItemRequest, 0, len(req.Items))
+		for _, it := range req.Items {
+			items = append(items, service.CheckoutItemRequest{SKUID: it.SKUID, Quantity: it.Quantity})
+		}
+	}
+
+	out, err := h.checkoutSvc.BootstrapOrUpdateSession(c.UserContext(), ownerHash, service.CheckoutSessionInput{
+		SKUID:    req.SKUID,
+		Items:    items,
+		StartNew: req.StartNew,
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
 			return writeError(c, fiber.StatusNotFound, "SKU_NOT_FOUND", "Selected catalog item was not found.", nil)
+		case errors.Is(err, domain.ErrInvalidOrderItems), errors.Is(err, domain.ErrOrderAmountOutOfRange):
+			return writeError(c, fiber.StatusUnprocessableEntity, "INVALID_ORDER_ITEMS", "Please check the selected items and quantities.", nil)
 		case errors.Is(err, domain.ErrOrderAlreadyPaid), errors.Is(err, domain.ErrOrderHasActivePayment):
 			return writeError(c, fiber.StatusConflict, "ORDER_LOCKED", "Cannot change item on an order with an active or completed payment.", nil)
 		default:
@@ -161,6 +181,7 @@ func (h *Handler) BootstrapCheckoutSession(c *fiber.Ctx) error {
 		"skuId":               out.Order.SKUID,
 		"itemName":            out.Order.ItemName,
 		"description":         out.Order.Description,
+		"items":               nonNilOrderItems(out.Order.Items),
 		"amountMinor":         out.Order.AmountMinor,
 		"currency":            out.Order.Currency,
 		"status":              out.Order.Status,
@@ -332,6 +353,7 @@ func (h *Handler) GetPaymentReceiptJSON(c *fiber.Ctx) error {
 		"transactionId":   p.ID,
 		"orderId":         p.OrderID,
 		"itemName":        o.ItemName,
+		"items":           nonNilOrderItems(o.Items),
 		"status":          p.Status,
 		"amountMinor":     p.AmountMinor,
 		"currency":        p.Currency,
@@ -365,10 +387,19 @@ func (h *Handler) DownloadPaymentReceiptPDF(c *fiber.Ctx) error {
 		}
 	}
 
+	pdfItems := make([]receipt.ReceiptItem, 0, len(o.Items))
+	for _, it := range o.Items {
+		pdfItems = append(pdfItems, receipt.ReceiptItem{
+			Name:            it.Name,
+			Quantity:        it.Quantity,
+			LineAmountMinor: it.LineAmountMinor,
+		})
+	}
 	pdfBytes := receipt.GenerateReceiptPDF(receipt.ReceiptData{
 		TransactionID:  p.ID,
 		OrderID:        p.OrderID,
 		ItemName:       o.ItemName,
+		Items:          pdfItems,
 		AmountMinor:    p.AmountMinor,
 		Currency:       p.Currency,
 		CardholderName: p.CardholderName,
@@ -441,7 +472,7 @@ func (h *Handler) SendReceiptEmail(c *fiber.Ctx) error {
 			To:             p.Email,
 			CardholderName: p.CardholderName,
 			TransactionID:  p.ID,
-			ItemName:       o.ItemName,
+			ItemName:       orderItemsEmailSummary(o.Items, o.ItemName),
 			AmountMinor:    p.AmountMinor,
 			MaskedCard:     maskedCard,
 			ReceiptURL:     receiptURL,
@@ -460,6 +491,28 @@ func (h *Handler) SendReceiptEmail(c *fiber.Ctx) error {
 		"receiptUrl":   receiptURL,
 		"pdfUrl":       pdfURL,
 	})
+}
+
+func nonNilOrderItems(items []domain.OrderItem) []domain.OrderItem {
+	if items == nil {
+		return []domain.OrderItem{}
+	}
+	return items
+}
+
+func orderItemsEmailSummary(items []domain.OrderItem, fallback string) string {
+	if len(items) == 0 {
+		return fallback
+	}
+	parts := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.Quantity > 1 {
+			parts = append(parts, fmt.Sprintf("%s x%d", it.Name, it.Quantity))
+		} else {
+			parts = append(parts, it.Name)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (h *Handler) resolvePublicBaseURL(c *fiber.Ctx) string {

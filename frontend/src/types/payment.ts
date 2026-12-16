@@ -22,11 +22,23 @@ export interface CatalogResponse {
   categories: string[];
 }
 
+export const MAX_ITEM_QUANTITY = 99;
+
+export interface OrderItem {
+  skuId: string;
+  name: string;
+  quantity: number;
+  unitAmountMinor: number;
+  lineAmountMinor: number;
+  currency: "thb";
+}
+
 export interface CheckoutSessionResponse {
   orderId: string;
   skuId: string;
   itemName: string;
   description?: string;
+  items: OrderItem[];
   amountMinor: number;
   currency: "thb";
   status: "unpaid" | "paid";
@@ -77,6 +89,7 @@ export interface AdminOrderRow {
   orderId: string;
   skuId: string;
   itemName: string;
+  items?: OrderItem[];
   amountMinor: number;
   currency: "thb";
   status: "unpaid" | "paid";

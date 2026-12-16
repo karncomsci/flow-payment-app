@@ -100,6 +100,7 @@ export default function PaymentPage() {
             <PaymentReceipt
               receipt={receipt}
               itemName={order.itemName}
+              items={order.items}
               onStartNewOrder={handleStartNewOrder}
               startingNew={startingNew}
             />

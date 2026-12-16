@@ -8,12 +8,20 @@ import (
 	"unicode"
 )
 
+// ReceiptItem is one server-priced line shown on the PDF receipt.
+type ReceiptItem struct {
+	Name            string
+	Quantity        int
+	LineAmountMinor int64
+}
+
 // ReceiptData holds strictly allowlisted fields for server-generated PDF receipts.
 // Never includes raw PAN, CVV, card expiration date, or clientSecret.
 type ReceiptData struct {
 	TransactionID  string
 	OrderID        string
 	ItemName       string
+	Items          []ReceiptItem
 	AmountMinor    int64
 	Currency       string
 	CardholderName string
@@ -64,12 +72,34 @@ func GenerateReceiptPDF(data ReceiptData) []byte {
 	rows := [][2]string{
 		{"Transaction Reference", data.TransactionID},
 		{"Order ID", data.OrderID},
-		{"Item Purchased", data.ItemName},
-		{"Cardholder Name", formatNameForPDF(data.CardholderName)},
-		{"Receipt Email", data.Email},
-		{"Payment Method", paymentMethod},
-		{"Currency", strings.ToUpper(data.Currency)},
 	}
+	if len(data.Items) == 0 {
+		rows = append(rows, [2]string{"Item Purchased", truncateASCII(data.ItemName, 60)})
+	} else {
+		const maxItemRows = 6
+		limit := len(data.Items)
+		if limit > maxItemRows {
+			limit = maxItemRows
+		}
+		for i := 0; i < limit; i++ {
+			it := data.Items[i]
+			label := it.Name
+			if it.Quantity > 1 {
+				label = fmt.Sprintf("%s x%d", label, it.Quantity)
+			}
+			label = fmt.Sprintf("%s - THB %.2f", label, float64(it.LineAmountMinor)/100.0)
+			rows = append(rows, [2]string{"Item Purchased", truncateASCII(label, 60)})
+		}
+		if len(data.Items) > limit {
+			rows = append(rows, [2]string{"More Items", fmt.Sprintf("+%d more item(s)", len(data.Items)-limit)})
+		}
+	}
+	rows = append(rows,
+		[2]string{"Cardholder Name", formatNameForPDF(data.CardholderName)},
+		[2]string{"Receipt Email", data.Email},
+		[2]string{"Payment Method", paymentMethod},
+		[2]string{"Currency", strings.ToUpper(data.Currency)},
+	)
 
 	y := 608
 	for _, row := range rows {
@@ -132,6 +162,17 @@ func pdfSafeASCII(s string) string {
 		}
 	}
 	return strings.TrimSpace(out.String())
+}
+
+func truncateASCII(s string, maxLen int) string {
+	clean := pdfSafeASCII(s)
+	if len(clean) <= maxLen {
+		return clean
+	}
+	if maxLen <= 3 {
+		return clean[:maxLen]
+	}
+	return strings.TrimSpace(clean[:maxLen-3]) + "..."
 }
 
 func escapePDFString(s string) string {

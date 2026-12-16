@@ -46,13 +46,28 @@ func (f *fakeRepo) GetLatestOrderForSession(context.Context, string) (*domain.Or
 	}
 	return f.order, f.payment, nil
 }
-func (f *fakeRepo) CreateOrder(_ context.Context, ownerHash string, sku *domain.CatalogSKU) (*domain.Order, error) {
-	f.order = &domain.Order{ID: "ord-1", OwnerSessionHash: ownerHash, SKUID: sku.ID, ItemName: sku.Name, AmountMinor: sku.AmountMinor, Currency: sku.Currency, Status: domain.OrderStatusUnpaid}
+func (f *fakeRepo) CreateOrder(_ context.Context, ownerHash string, items []domain.OrderItem) (*domain.Order, error) {
+	var total int64
+	for _, it := range items {
+		total += it.LineAmountMinor
+	}
+	f.order = &domain.Order{
+		ID: "ord-1", OwnerSessionHash: ownerHash, SKUID: items[0].SKUID,
+		ItemName:    domain.OrderSummaryName(items, items[0].Name),
+		Items:       append([]domain.OrderItem(nil), items...),
+		AmountMinor: total, Currency: items[0].Currency, Status: domain.OrderStatusUnpaid,
+	}
 	return f.order, nil
 }
-func (f *fakeRepo) UpdateOrderSKUIfUnpaidNoActivePayment(_ context.Context, _, _ string, sku *domain.CatalogSKU) (*domain.Order, error) {
-	f.order.SKUID = sku.ID
-	f.order.AmountMinor = sku.AmountMinor
+func (f *fakeRepo) UpdateOrderItemsIfUnpaidNoActivePayment(_ context.Context, _, _ string, items []domain.OrderItem) (*domain.Order, error) {
+	var total int64
+	for _, it := range items {
+		total += it.LineAmountMinor
+	}
+	f.order.SKUID = items[0].SKUID
+	f.order.ItemName = domain.OrderSummaryName(items, items[0].Name)
+	f.order.Items = append([]domain.OrderItem(nil), items...)
+	f.order.AmountMinor = total
 	return f.order, nil
 }
 func (f *fakeRepo) GetOrderByID(context.Context, string) (*domain.Order, error) {

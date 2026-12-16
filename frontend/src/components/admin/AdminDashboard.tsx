@@ -497,7 +497,20 @@ export function AdminDashboard() {
                               </td>
                             )}
                             <td className="py-2 pr-3 font-mono">{o.orderId}</td>
-                            <td className="py-2 pr-3">{o.itemName}</td>
+                            <td className="py-2 pr-3">
+                              {o.items && o.items.length > 0 ? (
+                                <ul className="space-y-0.5">
+                                  {o.items.map((item) => (
+                                    <li key={item.skuId}>
+                                      {item.name}{" "}
+                                      <span className="text-muted">×{item.quantity}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                o.itemName
+                              )}
+                            </td>
                             <td className="py-2 pr-3">{formatTHB(o.amountMinor)}</td>
                             <td className="py-2 font-medium">{o.status}</td>
                           </tr>

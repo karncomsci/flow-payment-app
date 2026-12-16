@@ -24,6 +24,10 @@ export interface Dictionary {
   backToProducts: string;
   continueToPayment: string;
   selectedItemLabel: string;
+  noItemsSelected: string;
+  quantityLabel: string;
+  decreaseQuantity: string;
+  increaseQuantity: string;
   receiptPageTitle: string;
   loadingReceipt: string;
   receiptUnavailable: string;
@@ -129,7 +133,11 @@ const en: Dictionary = {
   backToCheckout: "Back to Checkout",
   backToProducts: "Back to products",
   continueToPayment: "Continue to Payment",
-  selectedItemLabel: "Selected Item",
+  selectedItemLabel: "Selected Items",
+  noItemsSelected: "Select at least one product to continue.",
+  quantityLabel: "Quantity",
+  decreaseQuantity: "Decrease quantity",
+  increaseQuantity: "Increase quantity",
   receiptPageTitle: "Flow Payment Receipt",
   loadingReceipt: "Loading official receipt...",
   receiptUnavailable: "Receipt unavailable.",
@@ -137,7 +145,7 @@ const en: Dictionary = {
   step1Badge: "Step 1 of 2",
   chooseProduct: "Choose a Product",
   catalogSubtitle: (count) =>
-    `Catalog (${count} items, ฿10.00–฿199.00 THB)`,
+    `Catalog (${count} items)`,
   showingCount: (shown, total) => `Showing ${shown} of ${total}`,
   searchCatalogLabel: "Search catalog items",
   searchCatalogPlaceholder: "Search by item name or SKU...",
@@ -244,6 +252,10 @@ const th: Dictionary = {
   backToProducts: "กลับหน้าเลือกสินค้า",
   continueToPayment: "ดำเนินการชำระเงิน",
   selectedItemLabel: "สินค้าที่เลือก",
+  noItemsSelected: "กรุณาเลือกสินค้าอย่างน้อย 1 รายการ",
+  quantityLabel: "จำนวน",
+  decreaseQuantity: "ลดจำนวน",
+  increaseQuantity: "เพิ่มจำนวน",
   receiptPageTitle: "ใบเสร็จรับเงิน Flow Payment",
   loadingReceipt: "กำลังโหลดใบเสร็จรับเงิน...",
   receiptUnavailable: "ไม่สามารถแสดงใบเสร็จได้",
@@ -251,7 +263,7 @@ const th: Dictionary = {
   step1Badge: "ขั้นตอนที่ 1 จาก 2",
   chooseProduct: "เลือกสินค้า",
   catalogSubtitle: (count) =>
-    `รายการสินค้า (${count} รายการ, ฿10.00–฿199.00 THB)`,
+    `รายการสินค้า (${count} รายการ)`,
   showingCount: (shown, total) => `แสดง ${shown} จาก ${total} รายการ`,
   searchCatalogLabel: "ค้นหาสินค้า",
   searchCatalogPlaceholder: "ค้นหาจากชื่อสินค้าหรือรหัส SKU...",

@@ -94,28 +94,35 @@ func (m *memRepo) GetLatestOrderForSession(_ context.Context, owner string) (*do
 	cpO := *latest
 	return &cpO, active, nil
 }
-func (m *memRepo) CreateOrder(_ context.Context, owner string, sku *domain.CatalogSKU) (*domain.Order, error) {
+func (m *memRepo) CreateOrder(_ context.Context, owner string, items []domain.OrderItem) (*domain.Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.seq++
 	now := time.Now()
+	var total int64
+	for _, it := range items {
+		total += it.LineAmountMinor
+	}
 	o := &domain.Order{
 		ID:               fmt.Sprintf("00000000-0000-4000-8000-%012d", m.seq),
 		OwnerSessionHash: owner,
-		SKUID:            sku.ID,
-		ItemName:         sku.Name,
-		Description:      sku.Description,
-		AmountMinor:      sku.AmountMinor,
-		Currency:         sku.Currency,
+		SKUID:            items[0].SKUID,
+		ItemName:         domain.OrderSummaryName(items, items[0].Name),
+		Items:            append([]domain.OrderItem(nil), items...),
+		AmountMinor:      total,
+		Currency:         items[0].Currency,
 		Status:           domain.OrderStatusUnpaid,
 		CreatedAt:        now,
 		UpdatedAt:        now,
+	}
+	if sku, ok := m.skus[items[0].SKUID]; ok {
+		o.Description = sku.Description
 	}
 	m.orders[o.ID] = o
 	cp := *o
 	return &cp, nil
 }
-func (m *memRepo) UpdateOrderSKUIfUnpaidNoActivePayment(_ context.Context, orderID, owner string, sku *domain.CatalogSKU) (*domain.Order, error) {
+func (m *memRepo) UpdateOrderItemsIfUnpaidNoActivePayment(_ context.Context, orderID, owner string, items []domain.OrderItem) (*domain.Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	o, ok := m.orders[orderID]
@@ -128,9 +135,16 @@ func (m *memRepo) UpdateOrderSKUIfUnpaidNoActivePayment(_ context.Context, order
 	if o.Status == domain.OrderStatusPaid {
 		return nil, domain.ErrOrderAlreadyPaid
 	}
-	o.SKUID = sku.ID
-	o.ItemName = sku.Name
-	o.AmountMinor = sku.AmountMinor
+	var total int64
+	for _, it := range items {
+		total += it.LineAmountMinor
+	}
+	o.SKUID = items[0].SKUID
+	o.ItemName = domain.OrderSummaryName(items, items[0].Name)
+	o.Items = append([]domain.OrderItem(nil), items...)
+	o.AmountMinor = total
+	o.Currency = items[0].Currency
+	o.UpdatedAt = time.Now()
 	cp := *o
 	return &cp, nil
 }

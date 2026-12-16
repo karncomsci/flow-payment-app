@@ -4,6 +4,7 @@ import type {
   CatalogResponse,
   CheckoutSessionResponse,
   CreatePaymentIntentResponse,
+  OrderItem,
   PaymentStatusResponse,
 } from "@/types/payment";
 
@@ -82,6 +83,7 @@ export async function fetchCatalogSKUs(params?: {
 
 export async function bootstrapCheckoutSession(payload?: {
   skuId?: string;
+  items?: Array<{ skuId: string; quantity: number }>;
   startNew?: boolean;
 }): Promise<CheckoutSessionResponse> {
   return requestJSON<CheckoutSessionResponse>("/api/v1/checkout/session", {
@@ -126,6 +128,7 @@ export interface SignedReceiptResponse {
   transactionId: string;
   orderId: string;
   itemName: string;
+  items?: OrderItem[];
   status: "succeeded";
   amountMinor: number;
   currency: "thb";

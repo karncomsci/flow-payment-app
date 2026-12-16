@@ -15,6 +15,8 @@ var (
 	ErrIdempotencyMismatch   = errors.New("idempotency key reused with different payload")
 	ErrIdempotencyInFlight   = errors.New("idempotency key request is in progress")
 	ErrDuplicateWebhook      = errors.New("webhook event already processed")
+	ErrInvalidOrderItems     = errors.New("invalid order items")
+	ErrOrderAmountOutOfRange = errors.New("order amount out of range")
 )
 
 // CardMetadata contains non-sensitive card details extracted from Stripe's latest_charge.
@@ -105,8 +107,8 @@ type Repository interface {
 
 	// Orders
 	GetLatestOrderForSession(ctx context.Context, ownerSessionHash string) (*Order, *Payment, error)
-	CreateOrder(ctx context.Context, ownerSessionHash string, sku *CatalogSKU) (*Order, error)
-	UpdateOrderSKUIfUnpaidNoActivePayment(ctx context.Context, orderID, ownerSessionHash string, sku *CatalogSKU) (*Order, error)
+	CreateOrder(ctx context.Context, ownerSessionHash string, items []OrderItem) (*Order, error)
+	UpdateOrderItemsIfUnpaidNoActivePayment(ctx context.Context, orderID, ownerSessionHash string, items []OrderItem) (*Order, error)
 	GetOrderByID(ctx context.Context, orderID string) (*Order, error)
 
 	// Payments & Idempotency

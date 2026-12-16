@@ -30,6 +30,95 @@ func openTestRepo(t *testing.T) *repository.PostgresRepository {
 	return repository.NewPostgresRepository(pool)
 }
 
+func orderItemsForSKU(sku *domain.CatalogSKU) []domain.OrderItem {
+	return []domain.OrderItem{{
+		SKUID:           sku.ID,
+		Name:            sku.Name,
+		Quantity:        1,
+		UnitAmountMinor: sku.AmountMinor,
+		LineAmountMinor: sku.AmountMinor,
+		Currency:        sku.Currency,
+	}}
+}
+
+func TestPostgres_MultiItemOrderPersistence(t *testing.T) {
+	repo := openTestRepo(t)
+	ctx := context.Background()
+
+	vouchers, err := repo.ListCatalogSKUs(ctx, domain.CatalogFilter{Category: "Vouchers", Limit: 50})
+	if err != nil || len(vouchers.Items) < 2 {
+		t.Fatalf("ListCatalogSKUs(Vouchers): items=%d err=%v", len(vouchers.Items), err)
+	}
+	first := &vouchers.Items[0]
+	second := &vouchers.Items[1]
+
+	items := []domain.OrderItem{
+		{
+			SKUID: first.ID, Name: first.Name, Quantity: 2,
+			UnitAmountMinor: first.AmountMinor, LineAmountMinor: first.AmountMinor * 2, Currency: first.Currency,
+		},
+		{
+			SKUID: second.ID, Name: second.Name, Quantity: 1,
+			UnitAmountMinor: second.AmountMinor, LineAmountMinor: second.AmountMinor, Currency: second.Currency,
+		},
+	}
+	wantTotal := first.AmountMinor*2 + second.AmountMinor
+	ownerHash := "integ_multi_" + time.Now().Format("20060102150405.000000")
+
+	order, err := repo.CreateOrder(ctx, ownerHash, items)
+	if err != nil {
+		t.Fatalf("CreateOrder: %v", err)
+	}
+	if order.AmountMinor != wantTotal || len(order.Items) != 2 {
+		t.Fatalf("created order mismatch: amount=%d items=%+v", order.AmountMinor, order.Items)
+	}
+
+	loaded, err := repo.GetOrderByID(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("GetOrderByID: %v", err)
+	}
+	if loaded.AmountMinor != wantTotal || len(loaded.Items) != 2 {
+		t.Fatalf("loaded order mismatch: amount=%d items=%+v", loaded.AmountMinor, loaded.Items)
+	}
+	if loaded.Items[0].SKUID != first.ID || loaded.Items[0].Quantity != 2 || loaded.Items[0].LineAmountMinor != first.AmountMinor*2 {
+		t.Fatalf("first line mismatch: %+v", loaded.Items[0])
+	}
+	if loaded.Items[1].SKUID != second.ID || loaded.Items[1].Quantity != 1 || loaded.Items[1].LineAmountMinor != second.AmountMinor {
+		t.Fatalf("second line mismatch: %+v", loaded.Items[1])
+	}
+
+	overview, err := repo.GetAdminOverview(ctx, domain.AdminFilter{Query: order.ID, Limit: 10})
+	if err != nil {
+		t.Fatalf("GetAdminOverview: %v", err)
+	}
+	if len(overview.Orders) != 1 || len(overview.Orders[0].Items) != 2 || overview.Orders[0].AmountMinor != wantTotal {
+		t.Fatalf("admin overview order mismatch: orders=%+v", overview.Orders)
+	}
+
+	updatedItems := []domain.OrderItem{
+		{
+			SKUID: first.ID, Name: first.Name, Quantity: 3,
+			UnitAmountMinor: first.AmountMinor, LineAmountMinor: first.AmountMinor * 3, Currency: first.Currency,
+		},
+	}
+	wantUpdatedTotal := first.AmountMinor * 3
+	updated, err := repo.UpdateOrderItemsIfUnpaidNoActivePayment(ctx, order.ID, ownerHash, updatedItems)
+	if err != nil {
+		t.Fatalf("UpdateOrderItemsIfUnpaidNoActivePayment: %v", err)
+	}
+	if updated.AmountMinor != wantUpdatedTotal || len(updated.Items) != 1 || updated.Items[0].Quantity != 3 {
+		t.Fatalf("updated order mismatch: amount=%d items=%+v", updated.AmountMinor, updated.Items)
+	}
+
+	loadedAgain, err := repo.GetOrderByID(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("GetOrderByID after update: %v", err)
+	}
+	if loadedAgain.AmountMinor != wantUpdatedTotal || len(loadedAgain.Items) != 1 || loadedAgain.Items[0].Quantity != 3 {
+		t.Fatalf("reloaded updated order mismatch: amount=%d items=%+v", loadedAgain.AmountMinor, loadedAgain.Items)
+	}
+}
+
 func TestPostgres_ConcurrentReserveAndWebhookAtomicity(t *testing.T) {
 	repo := openTestRepo(t)
 	ctx := context.Background()
@@ -49,7 +138,7 @@ func TestPostgres_ConcurrentReserveAndWebhookAtomicity(t *testing.T) {
 	}
 
 	ownerHash := "integ_owner_" + time.Now().Format("20060102150405.000000")
-	order, err := repo.CreateOrder(ctx, ownerHash, sku)
+	order, err := repo.CreateOrder(ctx, ownerHash, orderItemsForSKU(sku))
 	if err != nil {
 		t.Fatalf("CreateOrder: %v", err)
 	}
@@ -152,7 +241,7 @@ func TestPostgres_ConcurrentReserveAndWebhookAtomicity(t *testing.T) {
 		t.Fatalf("expected order status=paid, got %+v err=%v", paidOrder, err)
 	}
 
-	active, err := repo.CreateOrder(ctx, ownerHash, sku)
+	active, err := repo.CreateOrder(ctx, ownerHash, orderItemsForSKU(sku))
 	if err != nil {
 		t.Fatalf("CreateOrder for active payment: %v", err)
 	}

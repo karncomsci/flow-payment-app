@@ -262,16 +262,37 @@ export function CheckoutForm({
       {/* Selected Order Summary Banner */}
       <div className="mb-6 rounded-xl border border-primary/20 bg-surface-subtle p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <span className="inline-flex items-center rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-primary">
               {t.step2Badge}
             </span>
-            <h2 className="mt-1.5 truncate text-lg font-bold text-foreground">
-              {order.itemName}
-            </h2>
-            <p className="font-mono text-xs text-muted">{order.skuId}</p>
+            {order.items.length > 0 ? (
+              <ul className="mt-2.5 space-y-1.5" data-testid="payment-order-items">
+                {order.items.map((item) => (
+                  <li
+                    key={item.skuId}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm"
+                  >
+                    <span className="min-w-0 font-semibold text-foreground">
+                      {item.name}{" "}
+                      <span className="font-normal text-muted">×{item.quantity}</span>
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-muted">
+                      {formatTHB(item.lineAmountMinor)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="mt-1.5 min-w-0">
+                <h2 className="truncate text-lg font-bold text-foreground">
+                  {order.itemName}
+                </h2>
+                <p className="font-mono text-xs text-muted">{order.skuId}</p>
+              </div>
+            )}
           </div>
-          <div className="text-right">
+          <div className="shrink-0 text-right">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               {t.totalDue}
             </p>

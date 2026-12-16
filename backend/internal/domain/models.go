@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 const (
 	CurrencyTHB    = "thb"
@@ -8,6 +11,9 @@ const (
 	MinAmountMinor = int64(1000)
 	MaxSKUAmount   = int64(19900)
 	MaxAmountMinor = int64(99999900)
+
+	MaxOrderItems   = 50
+	MaxItemQuantity = 99
 )
 
 // OrderStatus represents the lifecycle of an order.
@@ -79,6 +85,30 @@ type CatalogListResult struct {
 	Categories []string     `json:"categories"`
 }
 
+// OrderItem is a server-priced line item snapshot attached to an order.
+type OrderItem struct {
+	SKUID           string `json:"skuId"`
+	Name            string `json:"name"`
+	Quantity        int    `json:"quantity"`
+	UnitAmountMinor int64  `json:"unitAmountMinor"`
+	LineAmountMinor int64  `json:"lineAmountMinor"`
+	Currency        string `json:"currency"`
+}
+
+// OrderSummaryName builds a compact item description for legacy single-string surfaces (admin/email/PDF).
+func OrderSummaryName(items []OrderItem, fallback string) string {
+	if len(items) == 0 {
+		return fallback
+	}
+	if len(items) == 1 {
+		if items[0].Quantity > 1 {
+			return items[0].Name + " x" + strconv.Itoa(items[0].Quantity)
+		}
+		return items[0].Name
+	}
+	return items[0].Name + " +" + strconv.Itoa(len(items)-1) + " more"
+}
+
 // Order represents a session-isolated guest checkout order.
 type Order struct {
 	ID               string      `json:"orderId"`
@@ -86,6 +116,7 @@ type Order struct {
 	SKUID            string      `json:"skuId"`
 	ItemName         string      `json:"itemName"`
 	Description      string      `json:"description,omitempty"`
+	Items            []OrderItem `json:"items"`
 	AmountMinor      int64       `json:"amountMinor"`
 	Currency         string      `json:"currency"`
 	Status           OrderStatus `json:"status"`

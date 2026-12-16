@@ -95,6 +95,7 @@ export default function ReceiptDetailPage() {
               updatedAt: data.updatedAt,
             }}
             itemName={data.itemName}
+            items={data.items}
             pdfDownloadHref={data.pdfDownloadPath}
             allowEmailSend={false}
           />

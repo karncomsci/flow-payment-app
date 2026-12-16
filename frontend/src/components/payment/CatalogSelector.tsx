@@ -2,22 +2,26 @@
 
 import { useMemo, useState } from "react";
 import { useLanguage } from "@/lib/i18n";
-import { formatTHB, type CatalogSKU } from "@/types/payment";
+import {
+  formatTHB,
+  MAX_ITEM_QUANTITY,
+  type CatalogSKU,
+} from "@/types/payment";
 
 interface CatalogSelectorProps {
   items: CatalogSKU[];
   categories: string[];
-  selectedSkuId: string;
+  quantities: Record<string, number>;
   disabled?: boolean;
-  onSelect: (skuId: string) => void;
+  onChangeQuantity: (skuId: string, quantity: number) => void;
 }
 
 export function CatalogSelector({
   items,
   categories,
-  selectedSkuId,
+  quantities,
   disabled = false,
-  onSelect,
+  onChangeQuantity,
 }: CatalogSelectorProps) {
   const { t } = useLanguage();
   const [search, setSearch] = useState("");
@@ -97,7 +101,7 @@ export function CatalogSelector({
       </div>
 
       <div
-        role="radiogroup"
+        role="group"
         aria-label="Catalog items"
         className="grid max-h-[540px] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2"
       >
@@ -107,53 +111,95 @@ export function CatalogSelector({
           </p>
         ) : (
           filtered.map((item) => {
-            const isSelected = item.skuId === selectedSkuId;
+            const quantity = quantities[item.skuId] ?? 0;
+            const isSelected = quantity > 0;
             return (
-              <button
+              <div
                 key={item.skuId}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                disabled={disabled}
-                onClick={() => onSelect(item.skuId)}
-                className={`group flex w-full flex-col justify-between rounded-xl border p-4 text-left transition-all ${
+                className={`rounded-xl border p-4 transition-all ${
                   isSelected
                     ? "border-primary bg-surface-subtle shadow-sm ring-2 ring-primary/20"
                     : "border-border bg-surface hover:border-primary/50 hover:bg-surface-subtle/50"
-                } disabled:cursor-not-allowed disabled:opacity-60`}
+                } ${disabled ? "opacity-60" : ""}`}
               >
-                <div className="flex w-full items-start justify-between gap-2">
-                  <span className="inline-flex rounded-md bg-background px-2 py-0.5 text-[11px] font-medium text-muted">
-                    {item.category}
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  disabled={disabled}
+                  onClick={() => onChangeQuantity(item.skuId, isSelected ? 0 : 1)}
+                  className="flex w-full flex-col text-left disabled:cursor-not-allowed"
+                >
+                  <span className="flex w-full items-start justify-between gap-2">
+                    <span className="inline-flex rounded-md bg-background px-2 py-0.5 text-[11px] font-medium text-muted">
+                      {item.category}
+                    </span>
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[10px] font-bold transition ${
+                        isSelected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-surface text-transparent"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ✓
+                    </span>
                   </span>
-                  <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold transition ${
-                      isSelected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-surface text-transparent"
-                    }`}
-                    aria-hidden="true"
-                  >
-                    ✓
-                  </span>
-                </div>
 
-                <div className="mt-2.5 min-w-0">
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {item.name}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-[11px] text-muted">
-                    {item.skuId}
-                  </p>
-                </div>
-
-                <div className="mt-3 flex items-baseline justify-between border-t border-border/70 pt-2.5">
-                  <span className="text-[11px] text-muted">{t.serverPrice}</span>
-                  <span className="text-sm font-bold text-primary">
-                    {formatTHB(item.amountMinor)}
+                  <span className="mt-2.5 block min-w-0">
+                    <span className="block truncate text-sm font-semibold text-foreground">
+                      {item.name}
+                    </span>
+                    <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
+                      {item.skuId}
+                    </span>
                   </span>
-                </div>
-              </button>
+
+                  <span className="mt-3 flex w-full items-baseline justify-between border-t border-border/70 pt-2.5">
+                    <span className="text-[11px] text-muted">{t.serverPrice}</span>
+                    <span className="text-sm font-bold text-primary">
+                      {formatTHB(item.amountMinor)}
+                    </span>
+                  </span>
+                </button>
+
+                {isSelected && (
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+                    <span className="text-xs font-medium text-muted">
+                      {t.quantityLabel}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={`${t.decreaseQuantity}: ${item.name}`}
+                        data-testid={`decrease-qty-${item.skuId}`}
+                        disabled={disabled}
+                        onClick={() => onChangeQuantity(item.skuId, quantity - 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-base font-bold text-foreground transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        −
+                      </button>
+                      <span
+                        data-testid={`quantity-${item.skuId}`}
+                        aria-live="polite"
+                        className="min-w-7 text-center text-sm font-bold tabular-nums text-foreground"
+                      >
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`${t.increaseQuantity}: ${item.name}`}
+                        data-testid={`increase-qty-${item.skuId}`}
+                        disabled={disabled || quantity >= MAX_ITEM_QUANTITY}
+                        onClick={() => onChangeQuantity(item.skuId, quantity + 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-base font-bold text-foreground transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             );
           })
         )}

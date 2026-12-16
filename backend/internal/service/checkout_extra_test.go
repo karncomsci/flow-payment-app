@@ -60,27 +60,82 @@ func TestCheckoutService_BootstrapAndSwitch(t *testing.T) {
 	}
 
 	// First visit creates order
-	out, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", "", false)
+	out, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", CheckoutSessionInput{})
 	if err != nil || !out.CreatedNew || out.Order.SKUID != domain.DefaultSKUID {
 		t.Fatalf("expected new order, got %+v %v", out, err)
 	}
 
 	// Second visit reuses existing order
-	out2, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", "", false)
+	out2, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", CheckoutSessionInput{})
 	if err != nil || out2.CreatedNew {
 		t.Fatalf("expected existing order reused, got %+v %v", out2, err)
 	}
 
 	// Switch SKU on unpaid order
-	out3, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", "sku_demo_thb_001", false)
+	out3, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", CheckoutSessionInput{SKUID: "sku_demo_thb_001"})
 	if err != nil || out3.Order.SKUID != "sku_demo_thb_001" {
 		t.Fatalf("expected switched SKU, got %+v %v", out3, err)
 	}
 
 	// Start New Order creates fresh order
-	out4, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", "sku_demo_thb_002", true)
+	out4, err := svc.BootstrapOrUpdateSession(ctx, "owner-1", CheckoutSessionInput{SKUID: "sku_demo_thb_002", StartNew: true})
 	if err != nil || !out4.CreatedNew || out4.Order.SKUID != "sku_demo_thb_002" {
 		t.Fatalf("expected fresh order with startNew=true, got %+v %v", out4, err)
+	}
+}
+
+func TestCheckoutService_MultiItemQuantities(t *testing.T) {
+	repo := &fakeRepo{}
+	svc := NewCheckoutService(repo)
+	ctx := context.Background()
+
+	out, err := svc.BootstrapOrUpdateSession(ctx, "owner-multi", CheckoutSessionInput{
+		StartNew: true,
+		Items: []CheckoutItemRequest{
+			{SKUID: "sku_demo_thb_001", Quantity: 2},
+			{SKUID: "sku_demo_thb_002", Quantity: 3},
+		},
+	})
+	if err != nil || !out.CreatedNew {
+		t.Fatalf("create multi-item order failed: %+v %v", out, err)
+	}
+	if len(out.Order.Items) != 2 || out.Order.AmountMinor != 19900*5 {
+		t.Fatalf("expected 2 items totaling %d, got %+v", 19900*5, out.Order)
+	}
+
+	// Identical cart is a no-op reuse
+	out2, err := svc.BootstrapOrUpdateSession(ctx, "owner-multi", CheckoutSessionInput{
+		Items: []CheckoutItemRequest{
+			{SKUID: "sku_demo_thb_001", Quantity: 2},
+			{SKUID: "sku_demo_thb_002", Quantity: 3},
+		},
+	})
+	if err != nil || out2.CreatedNew || out2.Order.AmountMinor != 19900*5 {
+		t.Fatalf("expected unchanged cart reuse, got %+v %v", out2, err)
+	}
+
+	// Update quantities and add duplicate SKU entries (aggregated)
+	out3, err := svc.BootstrapOrUpdateSession(ctx, "owner-multi", CheckoutSessionInput{
+		Items: []CheckoutItemRequest{
+			{SKUID: "sku_demo_thb_001", Quantity: 1},
+			{SKUID: "sku_demo_thb_001", Quantity: 1},
+			{SKUID: "sku_demo_thb_002", Quantity: 4},
+		},
+	})
+	if err != nil || len(out3.Order.Items) != 2 || out3.Order.AmountMinor != 19900*6 {
+		t.Fatalf("expected updated cart total %d, got %+v %v", 19900*6, out3, err)
+	}
+
+	// Invalid quantities / empty item lists rejected
+	for _, in := range []CheckoutSessionInput{
+		{Items: []CheckoutItemRequest{}},
+		{Items: []CheckoutItemRequest{{SKUID: "sku_demo_thb_001", Quantity: 0}}},
+		{Items: []CheckoutItemRequest{{SKUID: "sku_demo_thb_001", Quantity: domain.MaxItemQuantity + 1}}},
+		{StartNew: true, Items: []CheckoutItemRequest{}},
+	} {
+		if _, err := svc.BootstrapOrUpdateSession(ctx, "owner-multi", in); !errors.Is(err, domain.ErrInvalidOrderItems) {
+			t.Fatalf("expected ErrInvalidOrderItems for %+v, got %v", in, err)
+		}
 	}
 }
 

@@ -161,6 +161,11 @@ func (r *PostgresRepository) GetLatestOrderForSession(ctx context.Context, owner
 	if err != nil {
 		return nil, nil, fmt.Errorf("get latest order: %w", err)
 	}
+	items, err := loadOrderItems(ctx, r.pool, o.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	o.Items = items
 
 	var p domain.Payment
 	pErr := r.pool.QueryRow(ctx, `
@@ -185,24 +190,100 @@ func (r *PostgresRepository) GetLatestOrderForSession(ctx context.Context, owner
 	return &o, &p, nil
 }
 
-func (r *PostgresRepository) CreateOrder(ctx context.Context, ownerSessionHash string, sku *domain.CatalogSKU) (*domain.Order, error) {
+type rowsQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func loadOrderItems(ctx context.Context, q rowsQuerier, orderID string) ([]domain.OrderItem, error) {
+	rows, err := q.Query(ctx, `
+		SELECT sku_id, item_name, quantity, unit_amount_minor, line_amount_minor, currency
+		FROM order_items
+		WHERE order_id = $1
+		ORDER BY id ASC
+	`, orderID)
+	if err != nil {
+		return nil, fmt.Errorf("query order items: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domain.OrderItem, 0)
+	for rows.Next() {
+		var it domain.OrderItem
+		if err := rows.Scan(&it.SKUID, &it.Name, &it.Quantity, &it.UnitAmountMinor, &it.LineAmountMinor, &it.Currency); err != nil {
+			return nil, fmt.Errorf("scan order item: %w", err)
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate order items: %w", err)
+	}
+	return items, nil
+}
+
+func summarizeOrderItems(items []domain.OrderItem) (skuID, itemName string, amountMinor int64, currency string) {
+	first := items[0]
+	for _, it := range items {
+		amountMinor += it.LineAmountMinor
+	}
+	currency = first.Currency
+	if currency == "" {
+		currency = domain.CurrencyTHB
+	}
+	return first.SKUID, domain.OrderSummaryName(items, first.Name), amountMinor, currency
+}
+
+func insertOrderItems(ctx context.Context, tx pgx.Tx, orderID string, items []domain.OrderItem) error {
+	for _, it := range items {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO order_items (order_id, sku_id, item_name, quantity, unit_amount_minor, line_amount_minor, currency)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`, orderID, it.SKUID, it.Name, it.Quantity, it.UnitAmountMinor, it.LineAmountMinor, it.Currency); err != nil {
+			return fmt.Errorf("insert order item: %w", err)
+		}
+	}
+	return nil
+}
+
+func (r *PostgresRepository) CreateOrder(ctx context.Context, ownerSessionHash string, items []domain.OrderItem) (*domain.Order, error) {
+	if len(items) == 0 {
+		return nil, domain.ErrInvalidOrderItems
+	}
+	skuID, itemName, amountMinor, currency := summarizeOrderItems(items)
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin create order tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var o domain.Order
-	err := r.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO orders (owner_session_hash, sku_id, item_name, amount_minor, currency, status)
 		VALUES ($1, $2, $3, $4, $5, 'unpaid')
 		RETURNING id, owner_session_hash, sku_id, item_name, amount_minor, currency, status, created_at, updated_at
-	`, ownerSessionHash, sku.ID, sku.Name, sku.AmountMinor, sku.Currency).Scan(
+	`, ownerSessionHash, skuID, itemName, amountMinor, currency).Scan(
 		&o.ID, &o.OwnerSessionHash, &o.SKUID, &o.ItemName,
 		&o.AmountMinor, &o.Currency, &o.Status, &o.CreatedAt, &o.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create order: %w", err)
 	}
-	o.Description = sku.Description
+	if err := insertOrderItems(ctx, tx, o.ID, items); err != nil {
+		return nil, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT description FROM catalog_skus WHERE id = $1`, skuID).Scan(&o.Description); err != nil {
+		return nil, fmt.Errorf("load first item description: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit create order tx: %w", err)
+	}
+	o.Items = items
 	return &o, nil
 }
 
-func (r *PostgresRepository) UpdateOrderSKUIfUnpaidNoActivePayment(ctx context.Context, orderID, ownerSessionHash string, sku *domain.CatalogSKU) (*domain.Order, error) {
+func (r *PostgresRepository) UpdateOrderItemsIfUnpaidNoActivePayment(ctx context.Context, orderID, ownerSessionHash string, items []domain.OrderItem) (*domain.Order, error) {
+	if len(items) == 0 {
+		return nil, domain.ErrInvalidOrderItems
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -235,23 +316,34 @@ func (r *PostgresRepository) UpdateOrderSKUIfUnpaidNoActivePayment(ctx context.C
 		return nil, domain.ErrOrderHasActivePayment
 	}
 
+	skuID, itemName, amountMinor, currency := summarizeOrderItems(items)
+	if _, err := tx.Exec(ctx, `DELETE FROM order_items WHERE order_id = $1`, orderID); err != nil {
+		return nil, fmt.Errorf("delete order items: %w", err)
+	}
+
 	var o domain.Order
 	err = tx.QueryRow(ctx, `
 		UPDATE orders
 		SET sku_id = $2, item_name = $3, amount_minor = $4, currency = $5, updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, owner_session_hash, sku_id, item_name, amount_minor, currency, status, created_at, updated_at
-	`, orderID, sku.ID, sku.Name, sku.AmountMinor, sku.Currency).Scan(
+	`, orderID, skuID, itemName, amountMinor, currency).Scan(
 		&o.ID, &o.OwnerSessionHash, &o.SKUID, &o.ItemName,
 		&o.AmountMinor, &o.Currency, &o.Status, &o.CreatedAt, &o.UpdatedAt,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("update order sku: %w", err)
+		return nil, fmt.Errorf("update order items: %w", err)
+	}
+	if err := insertOrderItems(ctx, tx, orderID, items); err != nil {
+		return nil, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT description FROM catalog_skus WHERE id = $1`, skuID).Scan(&o.Description); err != nil {
+		return nil, fmt.Errorf("load first item description: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit order update: %w", err)
 	}
-	o.Description = sku.Description
+	o.Items = items
 	return &o, nil
 }
 
@@ -272,6 +364,11 @@ func (r *PostgresRepository) GetOrderByID(ctx context.Context, orderID string) (
 	if err != nil {
 		return nil, fmt.Errorf("get order by id: %w", err)
 	}
+	items, err := loadOrderItems(ctx, r.pool, o.ID)
+	if err != nil {
+		return nil, err
+	}
+	o.Items = items
 	return &o, nil
 }
 
@@ -751,6 +848,42 @@ func (r *PostgresRepository) GetAdminOverview(ctx context.Context, filter domain
 	}
 	if err := orderRows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate admin orders: %w", err)
+	}
+
+	if len(orders) > 0 {
+		ids := make([]string, len(orders))
+		for i := range orders {
+			ids[i] = orders[i].ID
+		}
+		itemRows, err := r.pool.Query(ctx, `
+			SELECT order_id, sku_id, item_name, quantity, unit_amount_minor, line_amount_minor, currency
+			FROM order_items
+			WHERE order_id = ANY($1::text[]::uuid[])
+			ORDER BY id ASC
+		`, ids)
+		if err != nil {
+			return nil, fmt.Errorf("query admin order items: %w", err)
+		}
+		defer itemRows.Close()
+		byOrder := make(map[string][]domain.OrderItem, len(orders))
+		for itemRows.Next() {
+			var orderID string
+			var it domain.OrderItem
+			if err := itemRows.Scan(&orderID, &it.SKUID, &it.Name, &it.Quantity, &it.UnitAmountMinor, &it.LineAmountMinor, &it.Currency); err != nil {
+				return nil, fmt.Errorf("scan admin order item: %w", err)
+			}
+			byOrder[orderID] = append(byOrder[orderID], it)
+		}
+		if err := itemRows.Err(); err != nil {
+			return nil, fmt.Errorf("iterate admin order items: %w", err)
+		}
+		for i := range orders {
+			if items, ok := byOrder[orders[i].ID]; ok {
+				orders[i].Items = items
+			} else {
+				orders[i].Items = []domain.OrderItem{}
+			}
+		}
 	}
 
 	// Payments (allowlisted columns only — never exp_month, exp_year, or secrets)

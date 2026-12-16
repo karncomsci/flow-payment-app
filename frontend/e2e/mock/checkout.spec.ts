@@ -33,20 +33,80 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await expect(page.getByText(/Catalog \(120 items/)).toBeVisible();
     await captureStepScreenshot(page, "checkout-mock", "01-checkout-initial-catalog.png");
 
+    // Load the two cheapest vouchers so assertions use the same server-priced data as the UI.
+    const voucherRes = await request.get("/api/v1/catalog/skus?category=Vouchers&limit=50");
+    expect(voucherRes.ok()).toBeTruthy();
+    const voucherCatalog = (await voucherRes.json()) as {
+      items: Array<{ skuId: string; name: string; amountMinor: number }>;
+    };
+    const firstVoucherItem = voucherCatalog.items[0];
+    const secondVoucherItem = voucherCatalog.items[1];
+    const expectedTotalMinor =
+      firstVoucherItem.amountMinor * 2 + secondVoucherItem.amountMinor;
+    const formatTHB = (minor: number) =>
+      `฿${(minor / 100).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })} THB`;
+
     // Search & filter catalog
     await page.getByPlaceholder("Search by item name or SKU...").fill("Lab Kit");
-    await expect(page.getByRole("radio").first()).toBeVisible();
+    await expect(page.getByRole("checkbox").first()).toBeVisible();
     await captureStepScreenshot(page, "checkout-mock", "02-catalog-search-lab-kit.png");
     await page.getByPlaceholder("Search by item name or SKU...").fill("");
+
+    // Remove the default pre-selected product to verify empty-cart guard.
+    await page.getByLabel("Filter by category").selectOption("Digital Tools");
+    const catalogCheckboxes = page
+      .getByRole("group", { name: "Catalog items" })
+      .getByRole("checkbox");
+    const defaultItemCheckbox = catalogCheckboxes.filter({
+      hasText: "sku_demo_thb_19900",
+    });
+    await expect(defaultItemCheckbox).toBeChecked();
+    await defaultItemCheckbox.click();
+    await expect(page.getByTestId("empty-cart-hint")).toBeVisible();
+    await expect(page.getByTestId("continue-to-payment")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+
     await page.getByLabel("Filter by category").selectOption("Vouchers");
-    const firstVoucher = page.getByRole("radio").first();
-    await firstVoucher.click();
+
+    // Select two products and raise the first one's quantity to 2.
+    const voucherCheckboxes = page
+      .getByRole("group", { name: "Catalog items" })
+      .getByRole("checkbox");
+    await voucherCheckboxes.nth(0).click();
+    await voucherCheckboxes.nth(1).click();
+    await page
+      .getByRole("button", { name: `Increase quantity: ${firstVoucherItem.name}` })
+      .click();
+    await expect(page.getByTestId(`quantity-${firstVoucherItem.skuId}`)).toHaveText("2");
+    await expect(page.getByTestId("selected-items-summary")).toContainText(
+      `${firstVoucherItem.name} ×2`
+    );
+    await expect(page.getByTestId("selected-items-summary")).toContainText(
+      secondVoucherItem.name
+    );
+    await expect(page.getByTestId("catalog-total")).toHaveText(
+      formatTHB(expectedTotalMinor)
+    );
     await captureStepScreenshot(page, "checkout-mock", "03-catalog-selected-voucher.png");
 
     // Continue to the separate payment page
     await page.getByTestId("continue-to-payment").click();
     await expect(page).toHaveURL(/\/pay$/, { timeout: 30_000 });
     await expect(page.getByLabel("Cardholder Name")).toBeVisible();
+    await expect(page.getByTestId("payment-order-items")).toContainText(
+      `${firstVoucherItem.name} ×2`
+    );
+    await expect(page.getByTestId("payment-order-items")).toContainText(
+      secondVoucherItem.name
+    );
+    await expect(page.getByTestId("order-total")).toHaveText(
+      formatTHB(expectedTotalMinor)
+    );
     await captureStepScreenshot(page, "checkout-mock", "03b-payment-page.png");
 
     // Inline validation check (invalid name & email)
@@ -86,6 +146,8 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
       transactionId: string;
       amountMinor: number;
     };
+    // Charged amount must equal the selected cart total computed from server prices.
+    expect(intentJson.amountMinor).toBe(expectedTotalMinor);
 
     // Must show Verifying payment... and NOT receipt before webhook commits
     await expect(page.getByTestId("verifying-banner")).toBeVisible();
@@ -110,6 +172,13 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await expect(receipt).toContainText("somchai@example.com");
     await expect(receipt).toContainText("VISA **** 4242");
     await expect(receipt).not.toContainText("12/30");
+    await expect(receipt.getByTestId("receipt-items")).toContainText(
+      `${firstVoucherItem.name} ×2`
+    );
+    await expect(receipt.getByTestId("receipt-items")).toContainText(
+      secondVoucherItem.name
+    );
+    await expect(receipt).toContainText(formatTHB(expectedTotalMinor));
     await captureStepScreenshot(page, "checkout-mock", "07-server-confirmed-receipt.png");
 
     // Verify Download PDF endpoint returns valid %PDF-1.4 binary without card expiry
@@ -118,11 +187,13 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     const pdfCheck = await page.evaluate(async (href) => {
       const r = await fetch(href!, { credentials: "same-origin" });
       const text = await r.text();
-      return { status: r.status, ct: r.headers.get("content-type"), head: text.slice(0, 8) };
+      return { status: r.status, ct: r.headers.get("content-type"), head: text.slice(0, 8), body: text };
     }, pdfHref);
     expect(pdfCheck.status).toBe(200);
     expect(pdfCheck.ct).toContain("application/pdf");
     expect(pdfCheck.head).toBe("%PDF-1.4");
+    expect(pdfCheck.body).toContain(firstVoucherItem.name);
+    expect(pdfCheck.body).toContain(secondVoucherItem.name);
 
     // Trigger Email Receipt and verify signed download link works in a fresh browser context (no guest cookie)
     await page.getByTestId("email-receipt-btn").click();
@@ -138,6 +209,12 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await freshPage.goto(signedReceiptHref!);
     await expect(freshPage.getByTestId("payment-receipt")).toBeVisible();
     await expect(freshPage.getByTestId("payment-receipt")).toContainText("VISA **** 4242");
+    await expect(freshPage.getByTestId("receipt-items")).toContainText(
+      firstVoucherItem.name
+    );
+    await expect(freshPage.getByTestId("receipt-items")).toContainText(
+      secondVoucherItem.name
+    );
     await freshCtx.close();
 
     // PCI & storage hygiene assertions

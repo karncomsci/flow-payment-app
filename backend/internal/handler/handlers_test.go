@@ -45,10 +45,10 @@ func (s *stubRepo) GetLatestOrderForSession(context.Context, string) (*domain.Or
 	}
 	return s.order, nil, nil
 }
-func (s *stubRepo) CreateOrder(context.Context, string, *domain.CatalogSKU) (*domain.Order, error) {
-	return &domain.Order{ID: "ord-1", SKUID: domain.DefaultSKUID, AmountMinor: 19900, Currency: "thb", Status: domain.OrderStatusUnpaid}, nil
+func (s *stubRepo) CreateOrder(_ context.Context, _ string, items []domain.OrderItem) (*domain.Order, error) {
+	return &domain.Order{ID: "ord-1", SKUID: domain.DefaultSKUID, ItemName: "Kit", Items: items, AmountMinor: 19900, Currency: "thb", Status: domain.OrderStatusUnpaid}, nil
 }
-func (s *stubRepo) UpdateOrderSKUIfUnpaidNoActivePayment(context.Context, string, string, *domain.CatalogSKU) (*domain.Order, error) {
+func (s *stubRepo) UpdateOrderItemsIfUnpaidNoActivePayment(context.Context, string, string, []domain.OrderItem) (*domain.Order, error) {
 	return nil, domain.ErrOrderHasActivePayment
 }
 func (s *stubRepo) GetOrderByID(context.Context, string) (*domain.Order, error) {

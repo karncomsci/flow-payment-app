@@ -7,11 +7,12 @@ import {
   type SendReceiptEmailResponse,
 } from "@/lib/api-client";
 import { useLanguage } from "@/lib/i18n";
-import { formatTHB, type PaymentStatusResponse } from "@/types/payment";
+import { formatTHB, type OrderItem, type PaymentStatusResponse } from "@/types/payment";
 
 interface PaymentReceiptProps {
   receipt: PaymentStatusResponse;
   itemName: string;
+  items?: OrderItem[];
   onStartNewOrder?: () => void;
   startingNew?: boolean;
   pdfDownloadHref?: string;
@@ -32,6 +33,7 @@ function formatMaskedCard(brand: string | null, last4: string | null): string {
 export function PaymentReceipt({
   receipt,
   itemName,
+  items,
   onStartNewOrder,
   startingNew = false,
   pdfDownloadHref,
@@ -122,8 +124,30 @@ export function PaymentReceipt({
         </div>
         <div className="flex flex-wrap justify-between gap-2 px-4 py-3">
           <dt className="text-muted">{t.itemLabel}</dt>
-          <dd className="font-medium text-foreground">{itemName}</dd>
+          {!items || items.length === 0 ? (
+            <dd className="font-medium text-foreground">{itemName}</dd>
+          ) : null}
         </div>
+        {items && items.length > 0 && (
+          <div className="px-4 py-3">
+            <ul className="space-y-1.5" data-testid="receipt-items">
+              {items.map((item) => (
+                <li
+                  key={item.skuId}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+                >
+                  <span className="font-medium text-foreground">
+                    {item.name}{" "}
+                    <span className="font-normal text-muted">×{item.quantity}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {formatTHB(item.lineAmountMinor)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex flex-wrap justify-between gap-2 px-4 py-3">
           <dt className="text-muted">{t.amountPaidLabel}</dt>
           <dd className="font-bold text-primary">
