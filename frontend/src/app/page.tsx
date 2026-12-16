@@ -1,33 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useEffect, useState, type MouseEvent } from "react";
+import Link from "next/link";
+import { AppHeader } from "@/components/AppHeader";
 import { CatalogSelector } from "@/components/payment/CatalogSelector";
-import { CheckoutForm } from "@/components/payment/CheckoutForm";
 import { ErrorAlert } from "@/components/payment/ErrorAlert";
-import { PaymentProvider } from "@/components/payment/PaymentProvider";
-import { PaymentReceipt } from "@/components/payment/PaymentReceipt";
 import {
   ApiClientError,
   bootstrapCheckoutSession,
   fetchCatalogSKUs,
 } from "@/lib/api-client";
 import { useLanguage } from "@/lib/i18n";
-import type {
-  CatalogSKU,
-  CheckoutSessionResponse,
-  PaymentStatusResponse,
+import {
+  formatTHB,
+  type CatalogSKU,
+  type CheckoutSessionResponse,
 } from "@/types/payment";
 
-export default function CheckoutPage() {
+export default function CatalogPage() {
   const { t } = useLanguage();
   const [catalog, setCatalog] = useState<CatalogSKU[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [order, setOrder] = useState<CheckoutSessionResponse | null>(null);
-  const [receipt, setReceipt] = useState<PaymentStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [switchingSku, setSwitchingSku] = useState(false);
-  const [startingNew, setStartingNew] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,50 +73,17 @@ export default function CheckoutPage() {
     }
   };
 
-  const handleStartNewOrder = async () => {
-    setStartingNew(true);
-    setPageError(null);
-    try {
-      const fresh = await bootstrapCheckoutSession({ startNew: true });
-      setReceipt(null);
-      setOrder(fresh);
-    } catch (err) {
-      setPageError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Unable to start a new order."
-      );
-    } finally {
-      setStartingNew(false);
+  const handleContinue = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!order || switchingSku) {
+      e.preventDefault();
     }
   };
 
-  const handlePaymentConfirmed = useCallback((confirmed: PaymentStatusResponse) => {
-    setReceipt(confirmed);
-  }, []);
-
   return (
     <div className="min-h-screen bg-background">
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10">
-          <div className="flex items-center gap-3">
-            <div
-              aria-hidden="true"
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-base font-extrabold text-primary-foreground shadow-sm shadow-primary/30"
-            >
-              F
-            </div>
-            <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-              {t.appTitle}
-            </h1>
-          </div>
-          <LanguageSwitcher />
-        </div>
-      </header>
+      <AppHeader />
 
-      {/* Main Full-Width Container */}
-      <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-6 lg:px-10">
+      <main className="mx-auto w-full max-w-5xl px-4 py-7 sm:px-6 lg:px-10">
         {pageError && (
           <div className="mb-6">
             <ErrorAlert message={pageError} />
@@ -131,39 +94,48 @@ export default function CheckoutPage() {
           <div className="rounded-2xl border border-border bg-surface p-12 text-center text-sm font-medium text-muted shadow-sm">
             {t.loadingCheckout}
           </div>
-        ) : receipt ? (
-          <div className="mx-auto max-w-2xl">
-            <PaymentReceipt
-              receipt={receipt}
-              itemName={order.itemName}
-              onStartNewOrder={handleStartNewOrder}
-              startingNew={startingNew}
-            />
-          </div>
         ) : (
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <CatalogSelector
-                items={catalog}
-                categories={categories}
-                selectedSkuId={order.skuId}
-                disabled={switchingSku || Boolean(order.activeTransactionId)}
-                onSelect={handleSelectSku}
-              />
+          <>
+            <CatalogSelector
+              items={catalog}
+              categories={categories}
+              selectedSkuId={order.skuId}
+              disabled={switchingSku || Boolean(order.activeTransactionId)}
+              onSelect={handleSelectSku}
+            />
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-5 shadow-sm">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  {t.selectedItemLabel}
+                </p>
+                <p className="truncate text-base font-semibold text-foreground">
+                  {order.itemName}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="text-right">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {t.totalDue}
+                  </p>
+                  <p className="text-xl font-extrabold tracking-tight text-primary">
+                    {formatTHB(order.amountMinor)}
+                  </p>
+                </div>
+                <Link
+                  href="/pay"
+                  data-testid="continue-to-payment"
+                  aria-disabled={switchingSku}
+                  onClick={handleContinue}
+                  className={`inline-flex h-12 items-center justify-center rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-[0.99] ${
+                    switchingSku ? "pointer-events-none opacity-60" : ""
+                  }`}
+                >
+                  {t.continueToPayment}
+                </Link>
+              </div>
             </div>
-            <div className="lg:col-span-5">
-              <PaymentProvider>
-                {(adapter) => (
-                  <CheckoutForm
-                    adapter={adapter}
-                    order={order}
-                    initialTransactionId={order.activeTransactionId}
-                    onPaymentConfirmed={handlePaymentConfirmed}
-                  />
-                )}
-              </PaymentProvider>
-            </div>
-          </div>
+          </>
         )}
       </main>
     </div>

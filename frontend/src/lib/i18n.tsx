@@ -21,6 +21,9 @@ export interface Dictionary {
   secureSession: string;
   loadingCheckout: string;
   backToCheckout: string;
+  backToProducts: string;
+  continueToPayment: string;
+  selectedItemLabel: string;
   receiptPageTitle: string;
   loadingReceipt: string;
   receiptUnavailable: string;
@@ -124,6 +127,9 @@ const en: Dictionary = {
   secureSession: "Secure Session",
   loadingCheckout: "Loading checkout...",
   backToCheckout: "Back to Checkout",
+  backToProducts: "Back to products",
+  continueToPayment: "Continue to Payment",
+  selectedItemLabel: "Selected Item",
   receiptPageTitle: "Flow Payment Receipt",
   loadingReceipt: "Loading official receipt...",
   receiptUnavailable: "Receipt unavailable.",
@@ -131,14 +137,14 @@ const en: Dictionary = {
   step1Badge: "Step 1 of 2",
   chooseProduct: "Choose a Product",
   catalogSubtitle: (count) =>
-    `Server-priced catalog (${count} items, ฿10.00–฿199.00 THB)`,
+    `Catalog (${count} items, ฿10.00–฿199.00 THB)`,
   showingCount: (shown, total) => `Showing ${shown} of ${total}`,
   searchCatalogLabel: "Search catalog items",
   searchCatalogPlaceholder: "Search by item name or SKU...",
   filterCategoryLabel: "Filter by category",
   allCategories: "All Categories",
   noCatalogMatch: "No catalog items match your search.",
-  serverPrice: "Server price",
+  serverPrice: "Price",
 
   step2Badge: "Step 2 of 2 · Order Summary",
   totalDue: "Total Due",
@@ -235,6 +241,9 @@ const th: Dictionary = {
   secureSession: "เซสชันปลอดภัย",
   loadingCheckout: "กำลังโหลดหน้าชำระเงิน...",
   backToCheckout: "กลับหน้าชำระเงิน",
+  backToProducts: "กลับหน้าเลือกสินค้า",
+  continueToPayment: "ดำเนินการชำระเงิน",
+  selectedItemLabel: "สินค้าที่เลือก",
   receiptPageTitle: "ใบเสร็จรับเงิน Flow Payment",
   loadingReceipt: "กำลังโหลดใบเสร็จรับเงิน...",
   receiptUnavailable: "ไม่สามารถแสดงใบเสร็จได้",
@@ -242,14 +251,14 @@ const th: Dictionary = {
   step1Badge: "ขั้นตอนที่ 1 จาก 2",
   chooseProduct: "เลือกสินค้า",
   catalogSubtitle: (count) =>
-    `รายการสินค้ากำหนดราคาจากเซิร์ฟเวอร์ (${count} รายการ, ฿10.00–฿199.00 THB)`,
+    `รายการสินค้า (${count} รายการ, ฿10.00–฿199.00 THB)`,
   showingCount: (shown, total) => `แสดง ${shown} จาก ${total} รายการ`,
   searchCatalogLabel: "ค้นหาสินค้า",
   searchCatalogPlaceholder: "ค้นหาจากชื่อสินค้าหรือรหัส SKU...",
   filterCategoryLabel: "กรองตามหมวดหมู่",
   allCategories: "ทุกหมวดหมู่",
   noCatalogMatch: "ไม่พบสินค้าที่ตรงกับคำค้นหา",
-  serverPrice: "ราคาจากเซิร์ฟเวอร์",
+  serverPrice: "ราคา",
 
   step2Badge: "ขั้นตอนที่ 2 จาก 2 · สรุปคำสั่งซื้อ",
   totalDue: "ยอดชำระทั้งหมด",

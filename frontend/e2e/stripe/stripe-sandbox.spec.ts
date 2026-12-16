@@ -46,7 +46,7 @@ test.describe("Stripe Test Mode Sandbox (stripe-test)", () => {
   test("approved test card (4242...) completes payment via Stripe webhook and renders receipt", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/pay");
     await expect(page.getByLabel("Cardholder Name")).toBeVisible();
 
     await page.getByLabel("Cardholder Name").fill("สมชาย ใจดี");
@@ -65,7 +65,7 @@ test.describe("Stripe Test Mode Sandbox (stripe-test)", () => {
   test("declined card (4000 0000 0000 0002) shows safe error and succeeds on retry with 4242...", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/pay");
     await page.getByLabel("Cardholder Name").fill("Kanya Sandbox");
     await page.getByLabel("Email for Receipt").fill("kanya.sandbox@example.com");
 
@@ -85,7 +85,7 @@ test.describe("Stripe Test Mode Sandbox (stripe-test)", () => {
   test("3DS2 challenge card (4000 0027 6000 3184) completes in-page challenge and renders receipt", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/pay");
     await page.getByLabel("Cardholder Name").fill("Nattapong Chaiya");
     await page.getByLabel("Email for Receipt").fill("nattapong.3ds@example.com");
 

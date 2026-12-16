@@ -30,7 +30,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     });
 
     await page.goto("/");
-    await expect(page.getByText(/Server-priced catalog \(120 items/)).toBeVisible();
+    await expect(page.getByText(/Catalog \(120 items/)).toBeVisible();
     await captureStepScreenshot(page, "checkout-mock", "01-checkout-initial-catalog.png");
 
     // Search & filter catalog
@@ -42,6 +42,12 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     const firstVoucher = page.getByRole("radio").first();
     await firstVoucher.click();
     await captureStepScreenshot(page, "checkout-mock", "03-catalog-selected-voucher.png");
+
+    // Continue to the separate payment page
+    await page.getByTestId("continue-to-payment").click();
+    await expect(page).toHaveURL(/\/pay$/, { timeout: 30_000 });
+    await expect(page.getByLabel("Cardholder Name")).toBeVisible();
+    await captureStepScreenshot(page, "checkout-mock", "03b-payment-page.png");
 
     // Inline validation check (invalid name & email)
     const nameInput = page.getByLabel("Cardholder Name");
@@ -153,10 +159,11 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     expect(combinedAudit).not.toContain("_secret_");
     expect(externalScriptUrls).toEqual([]);
 
-    // Start New Order creates fresh unpaid order
+    // Start New Order creates fresh unpaid order and returns to product selection
     await page.getByRole("button", { name: "Start New Order" }).click();
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId("payment-receipt")).toHaveCount(0);
-    await expect(page.getByLabel("Cardholder Name")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Choose a Product" })).toBeVisible();
     await captureStepScreenshot(page, "checkout-mock", "08-start-new-order-fresh.png");
   });
 
@@ -166,8 +173,8 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     request,
   }) => {
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto("/");
-
+    await page.goto("/pay");
+    await expect(page.getByLabel("Cardholder Name")).toBeVisible();
     await page.getByLabel("Cardholder Name").fill("Kanya Srisuk");
     await page.getByLabel("Email for Receipt").fill("kanya@example.com");
 
@@ -194,7 +201,7 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     // 2. Cross-session isolation: Session B gets 403 on Session A's transactionId
     const ctxB = await browser.newContext();
     const pageB = await ctxB.newPage();
-    await pageB.goto("/");
+    await pageB.goto("/pay");
     await expect(pageB.getByLabel("Cardholder Name")).toBeVisible();
     const crossStatus = await pageB.evaluate(async (txId) => {
       const r = await fetch(`/api/v1/payments/${txId}`, {
@@ -245,19 +252,27 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     // Switch to Thai
     await page.getByTestId("lang-switch-th").click();
     await expect(page.getByRole("heading", { name: "เลือกสินค้า" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "th");
+
+    // Move to the payment page and verify Thai labels
+    await page.getByTestId("continue-to-payment").click();
+    await expect(page).toHaveURL(/\/pay$/, { timeout: 30_000 });
     await expect(page.getByLabel("ชื่อผู้ถือบัตร")).toBeVisible();
     await expect(page.getByLabel("อีเมลสำหรับรับใบเสร็จ")).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("lang", "th");
 
     // Verify persistence across reload
     await page.reload();
-    await expect(page.getByRole("heading", { name: "เลือกสินค้า" })).toBeVisible();
+    await expect(page.getByLabel("ชื่อผู้ถือบัตร")).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "th");
 
     // Switch back to English
     await page.getByTestId("lang-switch-en").click();
-    await expect(page.getByRole("heading", { name: "Choose a Product" })).toBeVisible();
     await expect(page.getByLabel("Cardholder Name")).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+    // Back link returns to product selection in English
+    await page.getByRole("link", { name: /Back to products/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { name: "Choose a Product" })).toBeVisible();
   });
 });
