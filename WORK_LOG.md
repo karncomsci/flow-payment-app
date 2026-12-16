@@ -16,7 +16,8 @@
 - Go build/vet/test ผ่านทั้งหมด รวม PostgreSQL integration (multi-item create/update, admin overview, PDF item totals)
 - `tsc --noEmit` และ `next build` ผ่าน
 - Playwright mock ผ่าน 5/5 (1.7 นาที) ตรวจรายการ/จำนวน/ราคารวมในหน้าเลือกสินค้า หน้าชำระเงิน ยอด intent ใบเสร็จ PDF และ signed receipt แล้วอัดภาพ 21 ภาพ วิดีโอ 5 คลิป และรายงาน HTML ใหม่ใน `test-recordings.zip`
-- ยังไม่ได้รันชุด Stripe Test Mode (`stripe-sandbox.spec.ts`) เพราะต้องมี Stripe sandbox + webhook listener และยังไม่ได้ deploy รอบนี้
+- Deploy production บน Vercel มีโค้ด commit `c579d95` แล้ว แต่ `POST /api/v1/checkout/session` ตอบ 500 เพราะฐานข้อมูล Neon ยังไม่มีตาราง `order_items`; รัน migration `003_order_items` กับ production DB แล้ว และตรวจหน้าเว็บจริงที่ `https://flow-payment-frontend.vercel.app` ผ่าน (เลือกหลายรายการพร้อมจำนวน, ไปหน้า `/pay`, Stripe Elements โหลดครบ, ไม่มี console error)
+- ยังไม่ได้รันชุด Stripe Test Mode (`stripe-sandbox.spec.ts`) เพราะต้องมี Stripe sandbox + webhook listener
 
 ## 16 ธันวาคม 2026 (รอบแยกหน้าชำระเงิน)
 
