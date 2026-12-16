@@ -8,6 +8,7 @@ import (
 	"github.com/flow-payment-app/backend/internal/domain"
 	"github.com/flow-payment-app/backend/internal/gateway"
 	"github.com/flow-payment-app/backend/internal/handler"
+	"github.com/flow-payment-app/backend/internal/mailer"
 	"github.com/flow-payment-app/backend/internal/middleware"
 	"github.com/flow-payment-app/backend/internal/service"
 	"github.com/gofiber/fiber/v2"
@@ -50,7 +51,8 @@ func NewFiberApp(deps Dependencies) (*fiber.App, error) {
 	webhookSvc := service.NewWebhookService(deps.Repo, gw, deps.Config.StripeWebhookSecret, deps.Config.AppEnv)
 	adminSvc := service.NewAdminService(deps.Repo, deps.Config.CanClearTestData())
 
-	h := handler.NewHandler(deps.Repo, checkoutSvc, paymentSvc, webhookSvc, sessionMgr, deps.Config.IsSecureCookie())
+	mailSender := mailer.NewSender(deps.Config)
+	h := handler.NewHandler(deps.Repo, checkoutSvc, paymentSvc, webhookSvc, sessionMgr, mailSender, deps.Config.AppPublicURL, deps.Config.IsSecureCookie())
 	adminH := handler.NewAdminHandler(adminSvc, sessionMgr, deps.Config.IsSecureCookie())
 
 	app := fiber.New(fiber.Config{
@@ -99,6 +101,25 @@ func NewFiberApp(deps Dependencies) (*fiber.App, error) {
 		middleware.NoStore(),
 		clientRateLimit,
 		h.GetPaymentStatus,
+	)
+
+	v1.Get("/payments/:id/receipt",
+		middleware.NoStore(),
+		clientRateLimit,
+		h.GetPaymentReceiptJSON,
+	)
+
+	v1.Get("/payments/:id/receipt.pdf",
+		middleware.NoStore(),
+		clientRateLimit,
+		h.DownloadPaymentReceiptPDF,
+	)
+
+	v1.Post("/payments/:id/receipt/email",
+		middleware.NoStore(),
+		clientRateLimit,
+		originCheck,
+		h.SendReceiptEmail,
 	)
 
 	// Admin endpoints

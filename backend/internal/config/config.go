@@ -25,6 +25,13 @@ type Config struct {
 	AdminPassword         string
 	AllowedOrigins        []string
 	RateLimitMaxPerMin    int
+	AppPublicURL          string
+	ResendAPIKey          string
+	ReceiptFromEmail      string
+	SMTPHost              string
+	SMTPPort              string
+	SMTPUser              string
+	SMTPPass              string
 }
 
 // LoadDotEnvLocal loads key=value pairs from .env.local (in current dir or backend/) when not running on Vercel/production.
@@ -151,6 +158,13 @@ func Load() (*Config, error) {
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		AllowedOrigins:        allowedOrigins,
 		RateLimitMaxPerMin:    rateLimit,
+		AppPublicURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("APP_PUBLIC_URL")), "/"),
+		ResendAPIKey:          strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		ReceiptFromEmail:      strings.TrimSpace(os.Getenv("RECEIPT_FROM_EMAIL")),
+		SMTPHost:              strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:              strings.TrimSpace(os.Getenv("SMTP_PORT")),
+		SMTPUser:              strings.TrimSpace(os.Getenv("SMTP_USER")),
+		SMTPPass:              strings.TrimSpace(os.Getenv("SMTP_PASS")),
 	}, nil
 }
 

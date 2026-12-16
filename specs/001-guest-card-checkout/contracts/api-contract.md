@@ -184,6 +184,31 @@
   }
   ```
 
+### 11. `GET /api/v1/payments/:id/receipt`
+- **Purpose**: Fetch allowlisted receipt JSON for a server-confirmed (`succeeded`) payment using either the owning guest session cookie OR a valid time-limited HMAC-SHA256 `token` query parameter (supports `/receipt/:id?token=...` opened from email on any device).
+- **Headers**: `Cache-Control: no-store`.
+- **Responses**: `200 OK` (allowlisted receipt DTO + `itemName` + `pdfDownloadPath`, omitting `clientSecret`, PAN, CVV, and card expiry), `401 Unauthorized` / `403 Forbidden`, `404 Not Found`, `409 Conflict` (payment not yet `succeeded`).
+
+### 12. `GET /api/v1/payments/:id/receipt.pdf`
+- **Purpose**: Stream a server-generated `application/pdf` receipt for a server-confirmed (`succeeded`) payment.
+- **Auth**: Owning guest session cookie OR valid signed `token` query parameter bound to `payment_id`.
+- **Headers**: `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="receipt-<short-id>.pdf"`, `Cache-Control: no-store`.
+- **Responses**: `200 OK` (`application/pdf` bytes), `401`/`403`, `404`, `409` (not `succeeded`).
+
+### 13. `POST /api/v1/payments/:id/receipt/email`
+- **Purpose**: Generate a 7-day signed receipt download link and send the receipt email to the payment's recorded `email` address via Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), or return preview confirmation when no outbound email provider is configured.
+- **Auth**: Requires matching owning guest session cookie + `Origin`/`Referer` check + rate limit.
+- **Response `200 OK`**:
+  ```json
+  {
+    "sent": true,
+    "deliveryMode": "resend",
+    "recipient": "somchai@example.com",
+    "receiptUrl": "https://flow-payment-frontend.vercel.app/receipt/<id>?token=...",
+    "pdfUrl": "https://flow-payment-frontend.vercel.app/api/v1/payments/<id>/receipt.pdf?token=..."
+  }
+  ```
+
 ### 11. `POST /api/v1/admin/delete-test-orders`
 
 Requires the same admin session, origin check, and test-mode guard as full reset. The request must contain `confirm: "DELETE_TEST_ORDERS"` and an `orderIds` array of 1 to 100 distinct UUIDs.

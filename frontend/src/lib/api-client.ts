@@ -114,6 +114,54 @@ export async function fetchPaymentStatus(transactionId: string): Promise<Payment
   });
 }
 
+export interface SendReceiptEmailResponse {
+  sent: boolean;
+  deliveryMode: "resend" | "smtp" | "preview";
+  recipient: string;
+  receiptUrl: string;
+  pdfUrl: string;
+}
+
+export interface SignedReceiptResponse {
+  transactionId: string;
+  orderId: string;
+  itemName: string;
+  status: "succeeded";
+  amountMinor: number;
+  currency: "thb";
+  cardholderName: string;
+  email: string;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  updatedAt: string;
+  pdfDownloadPath: string;
+}
+
+export async function sendReceiptEmail(
+  transactionId: string
+): Promise<SendReceiptEmailResponse> {
+  return requestJSON<SendReceiptEmailResponse>(
+    `/api/v1/payments/${encodeURIComponent(transactionId)}/receipt/email`,
+    {
+      method: "POST",
+    }
+  );
+}
+
+export async function fetchSignedReceipt(
+  transactionId: string,
+  token?: string
+): Promise<SignedReceiptResponse> {
+  const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+  return requestJSON<SignedReceiptResponse>(
+    `/api/v1/payments/${encodeURIComponent(transactionId)}/receipt${qs}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
+}
+
 export async function adminLogin(password: string): Promise<{ authenticated: boolean; canClearTestData: boolean }> {
   return requestJSON("/api/v1/admin/login", {
     method: "POST",

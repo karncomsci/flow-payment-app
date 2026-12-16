@@ -4,24 +4,30 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/flow-payment-app/backend/internal/auth"
 	"github.com/flow-payment-app/backend/internal/domain"
+	"github.com/flow-payment-app/backend/internal/mailer"
+	"github.com/flow-payment-app/backend/internal/receipt"
 	"github.com/flow-payment-app/backend/internal/service"
 	"github.com/gofiber/fiber/v2"
 )
 
-// Handler exposes HTTP endpoints for Guest Card Checkout and Stripe webhooks.
+// Handler exposes HTTP endpoints for Guest Card Checkout, receipts, and Stripe webhooks.
 type Handler struct {
 	repo         domain.Repository
 	checkoutSvc  *service.CheckoutService
 	paymentSvc   *service.PaymentService
 	webhookSvc   *service.WebhookService
 	sessionMgr   *auth.SessionManager
+	mailSender   mailer.Sender
+	appPublicURL string
 	secureCookie bool
 }
 
@@ -32,6 +38,8 @@ func NewHandler(
 	paymentSvc *service.PaymentService,
 	webhookSvc *service.WebhookService,
 	sessionMgr *auth.SessionManager,
+	mailSender mailer.Sender,
+	appPublicURL string,
 	secureCookie bool,
 ) *Handler {
 	return &Handler{
@@ -40,6 +48,8 @@ func NewHandler(
 		paymentSvc:   paymentSvc,
 		webhookSvc:   webhookSvc,
 		sessionMgr:   sessionMgr,
+		mailSender:   mailSender,
+		appPublicURL: strings.TrimRight(strings.TrimSpace(appPublicURL), "/"),
 		secureCookie: secureCookie,
 	}
 }
@@ -256,6 +266,210 @@ func (h *Handler) HandleStripeWebhook(c *fiber.Ctx) error {
 		}
 	}
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{"received": true})
+}
+
+// authorizeReceiptAccess verifies either the owning guest session cookie OR a valid signed ?token=... for paymentID.
+func (h *Handler) authorizeReceiptAccess(c *fiber.Ctx, paymentID string) (*domain.Payment, *domain.Order, error) {
+	p, err := h.repo.GetPaymentByID(c.UserContext(), paymentID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	token := strings.TrimSpace(c.Query("token"))
+	authorized := false
+	if token != "" {
+		if err := h.sessionMgr.VerifyReceiptToken(token, p.ID); err == nil {
+			authorized = true
+		}
+	}
+	if !authorized {
+		if ownerHash, err := h.sessionMgr.VerifyGuestSession(c.Cookies(auth.GuestCookieName)); err == nil && ownerHash == p.OwnerSessionHash {
+			authorized = true
+		}
+	}
+	if !authorized {
+		return nil, nil, domain.ErrForbidden
+	}
+
+	if p.Status != domain.PaymentStatusSucceeded {
+		return nil, nil, domain.ErrPaymentInProgress
+	}
+
+	o, err := h.repo.GetOrderByID(c.UserContext(), p.OrderID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p, o, nil
+}
+
+// GetPaymentReceiptJSON handles GET /api/v1/payments/:id/receipt (cookie OR signed token).
+func (h *Handler) GetPaymentReceiptJSON(c *fiber.Ctx) error {
+	paymentID := strings.TrimSpace(c.Params("id"))
+	if paymentID == "" {
+		return writeError(c, fiber.StatusBadRequest, "INVALID_ID", "Payment ID is required.", nil)
+	}
+
+	p, o, err := h.authorizeReceiptAccess(c, paymentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			return writeError(c, fiber.StatusNotFound, "PAYMENT_NOT_FOUND", "Payment receipt not found.", nil)
+		case errors.Is(err, domain.ErrForbidden):
+			return writeError(c, fiber.StatusForbidden, "FORBIDDEN", "A valid session or signed receipt link is required.", nil)
+		case errors.Is(err, domain.ErrPaymentInProgress):
+			return writeError(c, fiber.StatusConflict, "RECEIPT_NOT_READY", "Receipt is only available after payment confirmation.", nil)
+		default:
+			return writeError(c, fiber.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load payment receipt.", nil)
+		}
+	}
+
+	token := strings.TrimSpace(c.Query("token"))
+	if token == "" {
+		token = h.sessionMgr.GenerateReceiptToken(p.ID)
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"transactionId":   p.ID,
+		"orderId":         p.OrderID,
+		"itemName":        o.ItemName,
+		"status":          p.Status,
+		"amountMinor":     p.AmountMinor,
+		"currency":        p.Currency,
+		"cardholderName":  p.CardholderName,
+		"email":           p.Email,
+		"cardBrand":       p.CardBrand,
+		"cardLast4":       p.CardLast4,
+		"updatedAt":       p.UpdatedAt,
+		"pdfDownloadPath": fmt.Sprintf("/api/v1/payments/%s/receipt.pdf?token=%s", url.PathEscape(p.ID), url.QueryEscape(token)),
+	})
+}
+
+// DownloadPaymentReceiptPDF handles GET /api/v1/payments/:id/receipt.pdf (cookie OR signed token).
+func (h *Handler) DownloadPaymentReceiptPDF(c *fiber.Ctx) error {
+	paymentID := strings.TrimSpace(c.Params("id"))
+	if paymentID == "" {
+		return writeError(c, fiber.StatusBadRequest, "INVALID_ID", "Payment ID is required.", nil)
+	}
+
+	p, o, err := h.authorizeReceiptAccess(c, paymentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			return writeError(c, fiber.StatusNotFound, "PAYMENT_NOT_FOUND", "Payment receipt not found.", nil)
+		case errors.Is(err, domain.ErrForbidden):
+			return writeError(c, fiber.StatusForbidden, "FORBIDDEN", "A valid session or signed receipt link is required.", nil)
+		case errors.Is(err, domain.ErrPaymentInProgress):
+			return writeError(c, fiber.StatusConflict, "RECEIPT_NOT_READY", "PDF receipt is only available after payment confirmation.", nil)
+		default:
+			return writeError(c, fiber.StatusInternalServerError, "INTERNAL_ERROR", "Unable to generate PDF receipt.", nil)
+		}
+	}
+
+	pdfBytes := receipt.GenerateReceiptPDF(receipt.ReceiptData{
+		TransactionID:  p.ID,
+		OrderID:        p.OrderID,
+		ItemName:       o.ItemName,
+		AmountMinor:    p.AmountMinor,
+		Currency:       p.Currency,
+		CardholderName: p.CardholderName,
+		Email:          p.Email,
+		CardBrand:      p.CardBrand,
+		CardLast4:      p.CardLast4,
+		Status:         string(p.Status),
+		ConfirmedAt:    p.UpdatedAt,
+	})
+
+	shortID := p.ID
+	if len(shortID) > 8 {
+		shortID = shortID[:8]
+	}
+	c.Set("Content-Type", "application/pdf")
+	c.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="receipt-%s.pdf"`, shortID))
+	return c.Status(fiber.StatusOK).Send(pdfBytes)
+}
+
+// SendReceiptEmail handles POST /api/v1/payments/:id/receipt/email (owner session required).
+func (h *Handler) SendReceiptEmail(c *fiber.Ctx) error {
+	ownerHash, err := h.sessionMgr.VerifyGuestSession(c.Cookies(auth.GuestCookieName))
+	if err != nil {
+		return writeError(c, fiber.StatusUnauthorized, "SESSION_REQUIRED", "A valid checkout session is required.", nil)
+	}
+
+	paymentID := strings.TrimSpace(c.Params("id"))
+	if paymentID == "" {
+		return writeError(c, fiber.StatusBadRequest, "INVALID_ID", "Payment ID is required.", nil)
+	}
+
+	p, err := h.repo.GetPaymentByID(c.UserContext(), paymentID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return writeError(c, fiber.StatusNotFound, "PAYMENT_NOT_FOUND", "Payment not found.", nil)
+		}
+		return writeError(c, fiber.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load payment.", nil)
+	}
+	if p.OwnerSessionHash != ownerHash {
+		return writeError(c, fiber.StatusForbidden, "FORBIDDEN", "You do not have access to this payment.", nil)
+	}
+	if p.Status != domain.PaymentStatusSucceeded {
+		return writeError(c, fiber.StatusConflict, "RECEIPT_NOT_READY", "Receipt email can only be sent after payment confirmation.", nil)
+	}
+
+	o, err := h.repo.GetOrderByID(c.UserContext(), p.OrderID)
+	if err != nil {
+		return writeError(c, fiber.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load order details.", nil)
+	}
+
+	token := h.sessionMgr.GenerateReceiptToken(p.ID)
+	baseURL := h.resolvePublicBaseURL(c)
+	receiptPath := fmt.Sprintf("/receipt/%s?token=%s", url.PathEscape(p.ID), url.QueryEscape(token))
+	pdfPath := fmt.Sprintf("/api/v1/payments/%s/receipt.pdf?token=%s", url.PathEscape(p.ID), url.QueryEscape(token))
+	receiptURL := receiptPath
+	pdfURL := pdfPath
+	if baseURL != "" {
+		receiptURL = baseURL + receiptPath
+		pdfURL = baseURL + pdfPath
+	}
+
+	maskedCard := "Card payment"
+	if p.CardBrand != nil && p.CardLast4 != nil {
+		maskedCard = fmt.Sprintf("%s **** %s", strings.ToUpper(*p.CardBrand), *p.CardLast4)
+	}
+
+	mode := "preview"
+	if h.mailSender != nil {
+		m, sendErr := h.mailSender.SendReceipt(c.UserContext(), mailer.ReceiptEmail{
+			To:             p.Email,
+			CardholderName: p.CardholderName,
+			TransactionID:  p.ID,
+			ItemName:       o.ItemName,
+			AmountMinor:    p.AmountMinor,
+			MaskedCard:     maskedCard,
+			ReceiptURL:     receiptURL,
+			PDFURL:         pdfURL,
+		})
+		if sendErr != nil {
+			return writeError(c, fiber.StatusBadGateway, "EMAIL_SEND_FAILED", "Unable to send receipt email right now. You can still download the PDF directly.", nil)
+		}
+		mode = m
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"sent":         true,
+		"deliveryMode": mode,
+		"recipient":    p.Email,
+		"receiptUrl":   receiptURL,
+		"pdfUrl":       pdfURL,
+	})
+}
+
+func (h *Handler) resolvePublicBaseURL(c *fiber.Ctx) string {
+	if h.appPublicURL != "" {
+		return h.appPublicURL
+	}
+	if origin := strings.TrimRight(strings.TrimSpace(c.Get("Origin")), "/"); origin != "" {
+		return origin
+	}
+	return ""
 }
 
 func decodeStrictJSON(body []byte, dst any) error {

@@ -464,6 +464,39 @@ func TestVercelAdapterContract(t *testing.T) {
 		t.Fatalf("unexpected receipt body: %s", bodyStr)
 	}
 
+	// 8b. Receipt email generates signed download link; signed PDF & JSON work cross-session without cookie, tampered token gets 403
+	emailReq := httptest.NewRequest(http.MethodPost, "/api/v1/payments/"+txID+"/receipt/email", nil)
+	emailReq.Header.Set("Origin", "http://localhost:3000")
+	emailReq.AddCookie(guestCookie)
+	emailRec := invokeVercel(emailReq, "")
+	if emailRec.Code != http.StatusOK {
+		t.Fatalf("POST /receipt/email failed: %d %s", emailRec.Code, emailRec.Body.String())
+	}
+	var emailBody map[string]any
+	_ = json.Unmarshal(emailRec.Body.Bytes(), &emailBody)
+	pdfURLStr, _ := emailBody["pdfUrl"].(string)
+	if !strings.Contains(pdfURLStr, "/api/v1/payments/"+txID+"/receipt.pdf?token=") {
+		t.Fatalf("unexpected pdfUrl: %s", pdfURLStr)
+	}
+	pdfPath := strings.TrimPrefix(pdfURLStr, "http://localhost:3000")
+
+	// Cross-session download WITH valid signed token (no cookie) -> 200 application/pdf
+	pdfReq := httptest.NewRequest(http.MethodGet, pdfPath, nil)
+	pdfRec := invokeVercel(pdfReq, "")
+	if pdfRec.Code != http.StatusOK || !strings.HasPrefix(pdfRec.Body.String(), "%PDF-1.4") {
+		t.Fatalf("GET /receipt.pdf with valid token failed: %d ct=%s", pdfRec.Code, pdfRec.Header().Get("Content-Type"))
+	}
+	if strings.Contains(pdfRec.Body.String(), "expMonth") || strings.Contains(pdfRec.Body.String(), "_secret_") {
+		t.Fatal("PDF receipt leaked forbidden field")
+	}
+
+	// Tampered token without cookie -> 403
+	badPdfReq := httptest.NewRequest(http.MethodGet, "/api/v1/payments/"+txID+"/receipt.pdf?token=r."+txID+".9999999999.tampered", nil)
+	badPdfRec := invokeVercel(badPdfReq, "")
+	if badPdfRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for tampered receipt token, got %d", badPdfRec.Code)
+	}
+
 	// 9. Admin endpoints: unauthenticated 401 -> login -> overview -> clear-test-data
 	unauthAdmin := invokeVercel(httptest.NewRequest(http.MethodGet, "/api/v1/admin/overview", nil), "")
 	if unauthAdmin.Code != http.StatusUnauthorized {

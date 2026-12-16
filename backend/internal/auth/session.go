@@ -19,30 +19,34 @@ const (
 	AdminCookieName = "flow_admin_session"
 	GuestSessionTTL = 24 * time.Hour
 	AdminSessionTTL = 8 * time.Hour
+	ReceiptTokenTTL = 7 * 24 * time.Hour
 )
 
 var (
 	ErrInvalidSession = errors.New("invalid or expired session token")
 )
 
-// SessionManager signs and verifies HMAC-SHA256 guest and admin session cookies.
+// SessionManager signs and verifies HMAC-SHA256 guest, admin, and receipt download tokens.
 type SessionManager struct {
 	guestKey      []byte
 	adminKey      []byte
+	receiptKey    []byte
 	adminPassword string
 	nowFn         func() time.Time
 }
 
-// NewSessionManager creates a SessionManager with domain-separated guest and admin HMAC keys.
+// NewSessionManager creates a SessionManager with domain-separated HMAC keys.
 func NewSessionManager(secret string, adminPassword string) (*SessionManager, error) {
 	if len(secret) < 32 {
 		return nil, errors.New("session secret must be at least 32 bytes")
 	}
 	guestMac := sha256.Sum256([]byte("guest-session:" + secret))
 	adminMac := sha256.Sum256([]byte("admin-session:" + secret))
+	receiptMac := sha256.Sum256([]byte("receipt-download:" + secret))
 	return &SessionManager{
 		guestKey:      guestMac[:],
 		adminKey:      adminMac[:],
+		receiptKey:    receiptMac[:],
 		adminPassword: adminPassword,
 		nowFn:         time.Now,
 	}, nil
@@ -120,6 +124,36 @@ func (m *SessionManager) VerifyAdminSession(cookieValue string) error {
 	}
 	payload := parts[0] + "." + nonce + "." + expStr
 	expectedSig := signPayload(m.adminKey, payload)
+	if !hmac.Equal([]byte(sig), []byte(expectedSig)) {
+		return ErrInvalidSession
+	}
+	expUnix, err := strconv.ParseInt(expStr, 10, 64)
+	if err != nil || m.nowFn().Unix() > expUnix {
+		return ErrInvalidSession
+	}
+	return nil
+}
+
+// GenerateReceiptToken issues a time-limited HMAC-SHA256 token bound strictly to paymentID.
+func (m *SessionManager) GenerateReceiptToken(paymentID string) string {
+	exp := m.nowFn().Add(ReceiptTokenTTL).Unix()
+	payload := fmt.Sprintf("r.%s.%d", paymentID, exp)
+	sig := signPayload(m.receiptKey, payload)
+	return payload + "." + sig
+}
+
+// VerifyReceiptToken validates a signed receipt download token against expectedPaymentID.
+func (m *SessionManager) VerifyReceiptToken(token string, expectedPaymentID string) error {
+	parts := strings.Split(token, ".")
+	if len(parts) != 4 || parts[0] != "r" {
+		return ErrInvalidSession
+	}
+	paymentID, expStr, sig := parts[1], parts[2], parts[3]
+	if paymentID == "" || paymentID != expectedPaymentID {
+		return ErrInvalidSession
+	}
+	payload := parts[0] + "." + paymentID + "." + expStr
+	expectedSig := signPayload(m.receiptKey, payload)
 	if !hmac.Equal([]byte(sig), []byte(expectedSig)) {
 		return ErrInvalidSession
 	}

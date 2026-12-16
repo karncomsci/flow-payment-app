@@ -106,6 +106,34 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await expect(receipt).not.toContainText("12/30");
     await captureStepScreenshot(page, "checkout-mock", "07-server-confirmed-receipt.png");
 
+    // Verify Download PDF endpoint returns valid %PDF-1.4 binary without card expiry
+    const pdfHref = await page.getByTestId("download-pdf-btn").getAttribute("href");
+    expect(pdfHref).toBeTruthy();
+    const pdfCheck = await page.evaluate(async (href) => {
+      const r = await fetch(href!, { credentials: "same-origin" });
+      const text = await r.text();
+      return { status: r.status, ct: r.headers.get("content-type"), head: text.slice(0, 8) };
+    }, pdfHref);
+    expect(pdfCheck.status).toBe(200);
+    expect(pdfCheck.ct).toContain("application/pdf");
+    expect(pdfCheck.head).toBe("%PDF-1.4");
+
+    // Trigger Email Receipt and verify signed download link works in a fresh browser context (no guest cookie)
+    await page.getByTestId("email-receipt-btn").click();
+    await expect(page.getByTestId("receipt-email-status")).toBeVisible();
+    const signedReceiptHref = await page
+      .getByTestId("signed-receipt-page-link")
+      .getAttribute("href");
+    expect(signedReceiptHref).toContain("/receipt/");
+    expect(signedReceiptHref).toContain("token=");
+
+    const freshCtx = await page.context().browser()!.newContext();
+    const freshPage = await freshCtx.newPage();
+    await freshPage.goto(signedReceiptHref!);
+    await expect(freshPage.getByTestId("payment-receipt")).toBeVisible();
+    await expect(freshPage.getByTestId("payment-receipt")).toContainText("VISA **** 4242");
+    await freshCtx.close();
+
     // PCI & storage hygiene assertions
     const storageDump = await page.evaluate(() => ({
       ls: JSON.stringify(localStorage),

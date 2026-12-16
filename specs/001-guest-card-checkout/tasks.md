@@ -151,6 +151,13 @@ description: "Phased implementation task list with Exit Gates for Guest Card Che
 - [X] T049 Stage only task-scoped files (verifying `.env.local` is excluded via `git status --ignored`), create clean conventional Git commits on the active branch, and output exact `git remote add` / `git push` commands based on current repository state at repository root `.git/`
 - [X] T050 Once user confirms Neon + Stripe Test Mode + Vercel credentials, execute Neon `cmd/migrate`, deploy `backend` and `frontend` Vercel projects (Stripe Test Mode), and verify all 6 steps of the Post-Deploy Smoke Test Matrix in `specs/001-guest-card-checkout/quickstart.md`
 
+### Phase 7: PDF Receipt, Signed Download Link & Receipt Email Delivery (`US7`)
+
+- [X] T055 [US7] Add domain-separated HMAC-SHA256 signed receipt download token (`GenerateReceiptToken` / `VerifyReceiptToken`, 7-day TTL, `hmac.Equal`) in `backend/internal/auth/session.go` and optional email/public URL config (`APP_PUBLIC_URL`, `RESEND_API_KEY`, `RECEIPT_FROM_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) in `backend/internal/config/config.go` and `backend/.env.example`
+- [X] T056 [P] [US7] Implement zero-dependency pure-Go PDF 1.4 receipt generator (`GenerateReceiptPDF`, strictly omitting PAN/CVV/expiry/secrets) in `backend/internal/receipt/pdf.go` and outbound receipt email sender (Resend HTTP API + SMTP + preview fallback) in `backend/internal/mailer/mailer.go`
+- [X] T057 [US7] Expose `GET /api/v1/payments/:id/receipt`, `GET /api/v1/payments/:id/receipt.pdf`, and `POST /api/v1/payments/:id/receipt/email` in `backend/internal/handler/handlers.go` and `backend/internal/app/app.go` plus unit/contract tests in `backend/internal/app/adapter_contract_test.go`
+- [X] T058 [US7] Add `"Print / Save PDF"` (`@media print` styling), `"Download PDF"`, and `"Email Receipt"` (with copyable/clickable signed download link) to `frontend/src/components/payment/PaymentReceipt.tsx`, API helpers in `frontend/src/lib/api-client.ts`, printable receipt route `frontend/src/app/receipt/[id]/page.tsx`, and Playwright E2E coverage in `frontend/e2e/mock/checkout.spec.ts`
+
 **Phase 6 Exit Gate**:
 - Clean `git status` with zero tracked secrets and scoped conventional commits ready for GitHub.
 - Vercel `backend/vercel.json` and `README.md` complete; Post-Deploy Smoke Test Matrix passes (or paused awaiting user credentials/authorization before live deploy).

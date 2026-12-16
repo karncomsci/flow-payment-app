@@ -17,6 +17,7 @@
 - Q: บนหน้าใบเสร็จรับเงิน ควรแสดงวันหมดอายุบัตร (MM/YY) ด้วยหรือไม่ และควรแสดงอีเมลของผู้ชำระแบบเต็มหรือปกปิดบางส่วน? → A: Omit card expiration date from the receipt view (display only card brand and masked last 4 digits **** 4242) and display the full cardholder name and email exclusively to the verified owning guest session.
 - Q: หน้าเว็บชำระเงินควรรองรับโหมดสีแบบใด และขั้นสุดท้ายสำหรับการ deploy ขึ้นสภาพแวดล้อมทดสอบควรจัดเตรียมเฉพาะไฟล์ตั้งค่ากับคู่มือ หรือให้ดำเนินการ deploy จริงเมื่อมี credentials พร้อม? → A: Support both light and dark color modes following the user's device preference with legible contrast across all inputs, and prepare full hosted test-mode deployment configuration/instructions with live test-mode deployment executed once local verification gates pass and credentials are explicitly provided and confirmed.
 - Q: ระบบควรมีหน้า Admin สำหรับตรวจสอบและเคลียร์ข้อมูลหรือไม่? → A: Yes — include a password-protected Admin Dashboard (`/admin`) where administrators can inspect orders, payment attempts (masked card brand and last 4 digits only; never PAN, CVV, or card expiry), and processed webhook events, plus a fail-closed `"Clear Test Data"` action restricted strictly to non-production test environments (preserving the seeded catalog).
+- Q: หลังชำระเงินสำเร็จ ระบบควรรองรับการพิมพ์/ดาวน์โหลดใบเสร็จ PDF และการส่งใบเสร็จพร้อมลิงก์ดาวน์โหลดผ่านอีเมลหรือไม่? → A: Yes — once payment reaches server-confirmed `succeeded`, customers can Print/Save PDF directly from the receipt view, download a server-generated PDF (`receipt.pdf`), and send the receipt to their specified email address with a time-limited HMAC-signed download link (omitting PAN, CVV, and card expiration date).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -115,6 +116,23 @@ An administrator signs into a dedicated Admin Dashboard using a server-configure
 3. **Given** the application is running in non-production test mode, **When** an authenticated administrator confirms `"Clear Test Data"`, **Then** transactional tables (orders, payments, idempotency records, and webhook events) are cleared atomically while the ≥ 100 seeded catalog items remain intact.
 4. **Given** the application is configured for production or live payment mode, **When** `"Clear Test Data"` is viewed or requested directly, **Then** the action is hidden/disabled in the UI and unconditionally rejected by the server.
 
+---
+
+### User Story 7 - Print/Download PDF Receipt & Email Receipt with Signed Download Link (Priority: P2)
+
+After a guest customer's payment reaches server-confirmed settlement (`succeeded`), the customer can print or download an official PDF receipt directly from the receipt screen, or trigger an email delivery to their specified receipt email address containing a time-limited signed link to view/download the PDF receipt on any device without exposing raw card numbers, CVV, or card expiration dates.
+
+**Why this priority**: Customers frequently need a portable PDF receipt for reimbursement or record-keeping and want a secure link delivered to their inbox.
+
+**Independent Test**: Complete a confirmed payment, click `"Download PDF"` to verify a valid `application/pdf` receipt downloads containing transaction details and masked card suffix (no PAN/CVV/expiry), click `"Print / Save PDF"`, trigger `"Send Receipt to Email"`, open the returned signed download link in a separate browser context (without the guest session cookie) to confirm access succeeds for that payment only while tampered/unsigned links are rejected (`401`/`403`).
+
+**Acceptance Scenarios**:
+
+1. **Given** a payment is server-confirmed (`succeeded`), **When** the guest views the receipt, **Then** `"Print / Save PDF"`, `"Download PDF"`, and `"Email Receipt"` actions are available.
+2. **Given** the guest clicks `"Download PDF"` or opens a valid signed receipt link, **When** the server serves the PDF, **Then** it returns `application/pdf` with `Cache-Control: no-store` containing transaction reference, order item, THB amount, cardholder name, email, masked card brand + last 4 digits (never PAN, CVV, or card expiration date).
+3. **Given** an unpaid/unconfirmed payment or an invalid/tampered signed link, **When** a PDF download or email send is requested, **Then** the server rejects the request (`401`/`403`/`409`) without leaking payment data.
+4. **Given** the guest clicks `"Email Receipt"`, **When** an outbound email provider is configured (Resend/SMTP), **Then** the server sends the receipt email with the signed download link to the payment's recorded email address; if no outbound email provider is configured in local/test mode, the server returns a safe preview confirmation with the signed download link without failing checkout.
+
 ### Edge Cases
 
 - **Rapid double submission / concurrent requests**: System prevents duplicate charges and resolves concurrent attempts on the same order cleanly.
@@ -150,6 +168,9 @@ An administrator signs into a dedicated Admin Dashboard using a server-configure
 - **FR-018**: System MUST provide a dedicated Admin Dashboard (`/admin`) authenticated by a server-side admin password stored strictly outside source code, issuing an isolated authenticated admin session separate from guest sessions, with sign-out support and brute-force rate limiting.
 - **FR-019**: Authenticated administrators MUST be able to inspect summary metrics, orders, payment attempts (status, THB amount, cardholder name, email, masked card brand and last 4 digits, failure code, timestamps — never raw PAN, CVV, card expiration date, or temporary authorization secrets), and processed webhook events with status filtering and search.
 - **FR-020**: System MUST provide an admin `"Clear Test Data"` action that atomically clears transactional records (orders, payments, idempotency records, and processed webhook events) while preserving the seeded catalog, and MUST fail closed (hidden/disabled in UI and rejected by the server) whenever the environment is production or live payment mode.
+- **FR-021**: For server-confirmed (`succeeded`) payments only, the system MUST provide `"Print / Save PDF"` (with print-optimized styling) and `"Download PDF"` actions backed by a server-generated `application/pdf` receipt containing transaction reference, item name, THB amount, cardholder name, email, and masked card summary (`**** 4242` or fallback), strictly omitting PAN, CVV, card expiration date, and `clientSecret`.
+- **FR-022**: System MUST support time-limited cryptographically signed receipt download links (HMAC-SHA256 bound to `payment_id`, 7-day TTL, verified with constant-time comparison) so a customer can download or view their confirmed receipt (`/receipt/:id?token=...` and `/api/v1/payments/:id/receipt.pdf?token=...`) from email without requiring the original guest session cookie, while rejecting unsigned, expired, or tampered tokens.
+- **FR-023**: System MUST provide an `"Email Receipt"` action (authenticated to the owning guest session, only for `succeeded` payments) that sends the receipt summary and signed download link to the payment's recorded email address via configured outbound email provider (Resend API or SMTP), falling back cleanly to preview mode when no outbound email credentials are configured in test/local environments.
 
 ### Key Entities
 
@@ -170,6 +191,7 @@ An administrator signs into a dedicated Admin Dashboard using a server-configure
 - **SC-005**: 100% of invalid input submissions (invalid name lengths, symbols-only names, invalid email formats, incomplete card fields) are caught with accessible inline feedback before payment submission completes.
 - **SC-006**: Customers can navigate and complete the entire checkout flow using keyboard-only controls on both desktop and mobile viewports without focus traps or unlabeled fields.
 - **SC-007**: 100% of unauthenticated requests to admin endpoints are rejected, authenticated admins can inspect orders/payments/webhooks and clear test data in test mode without removing catalog items, and 100% of clear-data requests under production or live payment configuration are rejected.
+- **SC-008**: 100% of confirmed payments can generate a valid `application/pdf` receipt and time-limited signed download link (accessible cross-session with valid token, rejected with invalid/missing token), with 0 raw PAN, CVV, card expiry, or `clientSecret` present in the PDF or email payload.
 
 ## Assumptions
 
