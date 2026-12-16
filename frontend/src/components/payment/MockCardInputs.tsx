@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { useLanguage } from "@/lib/i18n";
 import type {
   CardFieldsState,
   ConfirmPaymentParams,
@@ -18,6 +19,7 @@ interface MockCardProviderProps {
  * Uses uncontrolled refs so even in E2E mock mode, raw PAN/CVV never live in React state or leave the browser.
  */
 export function MockCardProvider({ children }: MockCardProviderProps) {
+  const { t } = useLanguage();
   const numberRef = useRef<HTMLInputElement>(null);
   const expiryRef = useRef<HTMLInputElement>(null);
   const cvcRef = useRef<HTMLInputElement>(null);
@@ -76,7 +78,7 @@ export function MockCardProvider({ children }: MockCardProviderProps) {
               htmlFor="mock-card-number"
               className="mb-1.5 block text-sm font-medium text-foreground"
             >
-              Card Number
+              {t.cardNumberLabel}
             </label>
             <input
               id="mock-card-number"
@@ -103,7 +105,7 @@ export function MockCardProvider({ children }: MockCardProviderProps) {
                 htmlFor="mock-card-expiry"
                 className="mb-1.5 block text-sm font-medium text-foreground"
               >
-                Expiration Date (MM/YY)
+                {t.expiryLabel}
               </label>
               <input
                 id="mock-card-expiry"
@@ -129,7 +131,7 @@ export function MockCardProvider({ children }: MockCardProviderProps) {
                 htmlFor="mock-card-cvc"
                 className="mb-1.5 block text-sm font-medium text-foreground"
               >
-                CVV
+                {t.cvvLabel}
               </label>
               <input
                 id="mock-card-cvc"

@@ -158,6 +158,11 @@ description: "Phased implementation task list with Exit Gates for Guest Card Che
 - [X] T057 [US7] Expose `GET /api/v1/payments/:id/receipt`, `GET /api/v1/payments/:id/receipt.pdf`, and `POST /api/v1/payments/:id/receipt/email` in `backend/internal/handler/handlers.go` and `backend/internal/app/app.go` plus unit/contract tests in `backend/internal/app/adapter_contract_test.go`
 - [X] T058 [US7] Add `"Print / Save PDF"` (`@media print` styling), `"Download PDF"`, and `"Email Receipt"` (with copyable/clickable signed download link) to `frontend/src/components/payment/PaymentReceipt.tsx`, API helpers in `frontend/src/lib/api-client.ts`, printable receipt route `frontend/src/app/receipt/[id]/page.tsx`, and Playwright E2E coverage in `frontend/e2e/mock/checkout.spec.ts`
 
+### Phase 8: Bilingual English / Thai (`EN / ไทย`) UI Switcher (`US8`)
+
+- [X] T059 Create `LanguageProvider`, `useLanguage()`, complete EN/TH dictionary in `frontend/src/lib/i18n.tsx`, reusable `LanguageSwitcher` component in `frontend/src/components/LanguageSwitcher.tsx`, and wrap root layout in `frontend/src/app/layout.tsx`
+- [X] T060 Wire EN/TH translations across `page.tsx`, `CatalogSelector.tsx`, `CheckoutForm.tsx`, `PaymentReceipt.tsx`, `StripeElementsProvider.tsx`, `MockCardInputs.tsx`, `receipt/[id]/page.tsx`, and `AdminDashboard.tsx`, plus Playwright E2E test verifying EN ↔ ไทย toggle and persistence across reload in `frontend/e2e/mock/checkout.spec.ts`
+
 **Phase 6 Exit Gate**:
 - Clean `git status` with zero tracked secrets and scoped conventional commits ready for GitHub.
 - Vercel `backend/vercel.json` and `README.md` complete; Post-Deploy Smoke Test Matrix passes (or paused awaiting user credentials/authorization before live deploy).

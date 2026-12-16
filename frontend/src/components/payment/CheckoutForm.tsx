@@ -10,6 +10,7 @@ import {
   generateIdempotencyKey,
 } from "@/lib/api-client";
 import { pollPaymentUntilSettled } from "@/lib/polling";
+import { translateValidationMessage, useLanguage } from "@/lib/i18n";
 import {
   normalizeCardholderName,
   validateCardholderName,
@@ -34,6 +35,7 @@ export function CheckoutForm({
   initialTransactionId,
   onPaymentConfirmed,
 }: CheckoutFormProps) {
+  const { locale, t } = useLanguage();
   const [cardholderName, setCardholderName] = useState("");
   const [email, setEmail] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -262,7 +264,7 @@ export function CheckoutForm({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="inline-flex items-center rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-              Step 2 of 2 · Order Summary
+              {t.step2Badge}
             </span>
             <h2 className="mt-1.5 truncate text-lg font-bold text-foreground">
               {order.itemName}
@@ -271,7 +273,7 @@ export function CheckoutForm({
           </div>
           <div className="text-right">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Total Due
+              {t.totalDue}
             </p>
             <p
               className="mt-0.5 text-2xl font-extrabold tracking-tight text-primary"
@@ -291,7 +293,7 @@ export function CheckoutForm({
           className="mb-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-surface-subtle px-4 py-3.5 text-sm font-semibold text-primary"
         >
           <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          <span>Verifying payment...</span>
+          <span>{t.verifyingPayment}</span>
         </div>
       )}
 
@@ -302,11 +304,11 @@ export function CheckoutForm({
           data-testid="timeout-banner"
           className="mb-5 space-y-3 rounded-xl border border-warning/40 bg-warning-surface p-4 text-sm text-warning"
         >
-          <p className="font-semibold">Payment is still being verified</p>
+          <p className="font-semibold">{t.timeoutTitle}</p>
           <p className="text-xs leading-relaxed">
-            Transaction reference:{" "}
-            <span className="font-mono font-semibold">{timedOutTxId}</span>. Do
-            not submit your card again — check the server status below.
+            {t.timeoutBodyPrefix}{" "}
+            <span className="font-mono font-semibold">{timedOutTxId}</span>
+            {t.timeoutBodySuffix}
           </p>
           <button
             type="button"
@@ -314,7 +316,7 @@ export function CheckoutForm({
             onClick={handleCheckStatusAgain}
             className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-60"
           >
-            {checkingAgain ? "Checking..." : "Check Status Again"}
+            {checkingAgain ? t.checking : t.checkStatusAgain}
           </button>
         </div>
       )}
@@ -329,7 +331,7 @@ export function CheckoutForm({
             htmlFor="cardholder-name"
             className="mb-1.5 block text-sm font-semibold text-foreground"
           >
-            Cardholder Name
+            {t.cardholderNameLabel}
           </label>
           <input
             id="cardholder-name"
@@ -355,7 +357,7 @@ export function CheckoutForm({
               role="alert"
               className="mt-1.5 text-xs font-medium text-danger"
             >
-              {nameError}
+              {translateValidationMessage(nameError, locale)}
             </p>
           )}
         </div>
@@ -365,7 +367,7 @@ export function CheckoutForm({
             htmlFor="receipt-email"
             className="mb-1.5 block text-sm font-semibold text-foreground"
           >
-            Email for Receipt
+            {t.emailLabel}
           </label>
           <input
             id="receipt-email"
@@ -391,7 +393,7 @@ export function CheckoutForm({
               role="alert"
               className="mt-1.5 text-xs font-medium text-danger"
             >
-              {emailError}
+              {translateValidationMessage(emailError, locale)}
             </p>
           )}
         </div>
@@ -404,10 +406,10 @@ export function CheckoutForm({
           className="mt-3 h-12 w-full rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting
-            ? "Submitting..."
+            ? t.submitting
             : verifying
-              ? "Verifying payment..."
-              : `Pay ${formatTHB(order.amountMinor)}`}
+              ? t.verifyingPayment
+              : t.payButton(formatTHB(order.amountMinor))}
         </button>
       </form>
     </section>

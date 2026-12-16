@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ErrorAlert } from "@/components/payment/ErrorAlert";
 import { PaymentReceipt } from "@/components/payment/PaymentReceipt";
 import {
@@ -10,8 +11,10 @@ import {
   fetchSignedReceipt,
   type SignedReceiptResponse,
 } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 
 export default function ReceiptDetailPage() {
+  const { t } = useLanguage();
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const paymentId = params?.id || "";
@@ -54,25 +57,28 @@ export default function ReceiptDetailPage() {
               F
             </div>
             <span className="text-base font-bold text-foreground">
-              Flow Payment Receipt
+              {t.receiptPageTitle}
             </span>
           </div>
-          <Link
-            href="/"
-            className="rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary hover:text-primary"
-          >
-            Back to Checkout
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <LanguageSwitcher />
+            <Link
+              href="/"
+              className="rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary hover:text-primary"
+            >
+              {t.backToCheckout}
+            </Link>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         {loading ? (
           <div className="rounded-2xl border border-border bg-surface p-10 text-center text-sm text-muted">
-            Loading official receipt...
+            {t.loadingReceipt}
           </div>
         ) : error || !data ? (
-          <ErrorAlert message={error || "Receipt unavailable."} />
+          <ErrorAlert message={error || t.receiptUnavailable} />
         ) : (
           <PaymentReceipt
             receipt={{

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ErrorAlert } from "@/components/payment/ErrorAlert";
 import {
   ApiClientError,
@@ -11,9 +12,11 @@ import {
   adminLogout,
   fetchAdminOverview,
 } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 import { formatTHB, type AdminOverviewResponse } from "@/types/payment";
 
 export function AdminDashboard() {
+  const { t } = useLanguage();
   const [authenticated, setAuthenticated] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [password, setPassword] = useState("");
@@ -146,18 +149,19 @@ export function AdminDashboard() {
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Flow Payment Operations
+            {t.adminKicker}
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
-            Admin Console
+            {t.adminTitle}
           </h1>
         </div>
         <div className="flex items-center gap-3">
+          <LanguageSwitcher />
           <Link
             href="/"
             className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-muted transition hover:border-primary hover:text-foreground"
           >
-            Back to Checkout
+            {t.backToCheckout}
           </Link>
           {authenticated && (
             <button
@@ -165,7 +169,7 @@ export function AdminDashboard() {
               onClick={handleLogout}
               className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition hover:border-danger hover:text-danger"
             >
-              Sign Out
+              {t.signOut}
             </button>
           )}
         </div>
@@ -188,16 +192,15 @@ export function AdminDashboard() {
 
       {checkingAuth ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
-          Checking session...
+          {t.checkingSession}
         </div>
       ) : !authenticated ? (
         <section className="mx-auto max-w-md rounded-2xl border border-border bg-surface p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-foreground">
-            Admin Sign In
+            {t.adminSignInTitle}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Enter the server-configured admin password to inspect orders,
-            payments, and webhook events.
+            {t.adminSignInSubtitle}
           </p>
           <form onSubmit={handleLogin} className="mt-5 space-y-4">
             <div>
@@ -205,7 +208,7 @@ export function AdminDashboard() {
                 htmlFor="admin-password"
                 className="mb-1.5 block text-sm font-medium text-foreground"
               >
-                Admin Password
+                {t.adminPasswordLabel}
               </label>
               <input
                 id="admin-password"
@@ -222,7 +225,7 @@ export function AdminDashboard() {
               disabled={loginLoading}
               className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-60"
             >
-              {loginLoading ? "Signing in..." : "Sign In"}
+              {loginLoading ? t.signingIn : t.signIn}
             </button>
           </form>
         </section>
@@ -232,25 +235,25 @@ export function AdminDashboard() {
             {/* Summary Cards */}
             <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-                <p className="text-xs text-muted">Total Orders</p>
+                <p className="text-xs text-muted">{t.totalOrders}</p>
                 <p className="mt-1 text-2xl font-bold text-foreground">
                   {overview.summary.totalOrders}
                 </p>
               </div>
               <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-                <p className="text-xs text-muted">Paid Orders</p>
+                <p className="text-xs text-muted">{t.paidOrders}</p>
                 <p className="mt-1 text-2xl font-bold text-success">
                   {overview.summary.paidOrders}
                 </p>
               </div>
               <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-                <p className="text-xs text-muted">Unpaid Orders</p>
+                <p className="text-xs text-muted">{t.unpaidOrders}</p>
                 <p className="mt-1 text-2xl font-bold text-foreground">
                   {overview.summary.unpaidOrders}
                 </p>
               </div>
               <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-                <p className="text-xs text-muted">Confirmed Revenue</p>
+                <p className="text-xs text-muted">{t.confirmedRevenue}</p>
                 <p className="mt-1 text-2xl font-bold text-foreground">
                   {formatTHB(overview.summary.totalRevenueMinor)}
                 </p>
@@ -264,7 +267,7 @@ export function AdminDashboard() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search ID, name, or email..."
+                  placeholder={t.adminSearchPlaceholder}
                   className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
                 />
                 <select
@@ -272,7 +275,7 @@ export function AdminDashboard() {
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
                 >
-                  <option value="">All Statuses</option>
+                  <option value="">{t.allStatuses}</option>
                   <option value="succeeded">succeeded</option>
                   <option value="requires_payment_method">requires_payment_method</option>
                   <option value="requires_action">requires_action</option>
@@ -286,7 +289,7 @@ export function AdminDashboard() {
                   onClick={() => void loadOverview(statusFilter, searchQuery)}
                   className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-60"
                 >
-                  {loadingData ? "Refreshing..." : "Refresh"}
+                  {loadingData ? t.refreshing : t.refresh}
                 </button>
               </div>
 
@@ -296,7 +299,7 @@ export function AdminDashboard() {
                   onClick={() => setShowClearConfirm(true)}
                   className="rounded-xl border border-danger/50 bg-danger-surface px-4 py-2 text-sm font-semibold text-danger transition hover:opacity-90"
                 >
-                  Clear Test Data
+                  {t.clearTestData}
                 </button>
               )}
             </section>
@@ -307,12 +310,11 @@ export function AdminDashboard() {
                 className="rounded-2xl border border-danger/40 bg-danger-surface p-5 text-sm text-danger"
               >
                 <p className="font-semibold">
-                  Confirm Test-Mode Data Reset (Catalog SKUs are preserved)
+                  {t.confirmClearTitle}
                 </p>
                 <p className="mt-1 text-xs">
-                  Type <span className="font-mono font-bold">CLEAR_TEST_DATA</span>{" "}
-                  below to permanently remove test orders, payments, idempotency
-                  keys, and webhook events.
+                  {t.confirmClearHintPrefix} <span className="font-mono font-bold">CLEAR_TEST_DATA</span>{" "}
+                  {t.confirmClearHintSuffix}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <input
@@ -328,7 +330,7 @@ export function AdminDashboard() {
                     onClick={handleClearTestData}
                     className="rounded-xl bg-danger px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                   >
-                    {clearing ? "Clearing..." : "Confirm Clear"}
+                    {clearing ? t.clearing : t.confirmClearBtn}
                   </button>
                   <button
                     type="button"
@@ -338,7 +340,7 @@ export function AdminDashboard() {
                     }}
                     className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground"
                   >
-                    Cancel
+                    {t.cancel}
                   </button>
                 </div>
               </section>
@@ -347,7 +349,7 @@ export function AdminDashboard() {
             {/* Payments Table */}
             <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
               <h2 className="mb-3 text-base font-semibold text-foreground">
-                Payments ({overview.payments.length})
+                {t.paymentsHeading(overview.payments.length)}
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -366,7 +368,7 @@ export function AdminDashboard() {
                     {overview.payments.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-4 text-center text-muted">
-                          No payments recorded.
+                          {t.noPaymentsRecorded}
                         </td>
                       </tr>
                     ) : (
@@ -400,7 +402,7 @@ export function AdminDashboard() {
               <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-foreground">
-                    Orders ({overview.orders.length})
+                    {t.ordersHeading(overview.orders.length)}
                   </h2>
                   {overview.summary.canClearTestData && (
                     <button
@@ -412,7 +414,7 @@ export function AdminDashboard() {
                       }}
                       className="rounded-xl border border-danger/50 bg-danger-surface px-3 py-2 text-xs font-semibold text-danger disabled:opacity-50"
                     >
-                      Delete Selected ({selectedOrderIds.length})
+                      {t.deleteSelectedBtn(selectedOrderIds.length)}
                     </button>
                   )}
                 </div>
@@ -472,7 +474,7 @@ export function AdminDashboard() {
                       {overview.orders.length === 0 ? (
                         <tr>
                           <td colSpan={overview.summary.canClearTestData ? 5 : 4} className="py-4 text-center text-muted">
-                            No orders recorded.
+                            {t.noOrdersRecorded}
                           </td>
                         </tr>
                       ) : (
@@ -508,7 +510,7 @@ export function AdminDashboard() {
 
               <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
                 <h2 className="mb-3 text-base font-semibold text-foreground">
-                  Webhook Events ({overview.webhookEvents.length})
+                  {t.webhooksHeading(overview.webhookEvents.length)}
                 </h2>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
@@ -523,7 +525,7 @@ export function AdminDashboard() {
                       {overview.webhookEvents.length === 0 ? (
                         <tr>
                           <td colSpan={3} className="py-4 text-center text-muted">
-                            No webhook events recorded.
+                            {t.noWebhooksRecorded}
                           </td>
                         </tr>
                       ) : (

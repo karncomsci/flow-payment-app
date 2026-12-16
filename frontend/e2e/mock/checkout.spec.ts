@@ -235,4 +235,29 @@ test.describe("Guest Card Checkout (checkout-mock)", () => {
     await expect(page.getByTestId("payment-receipt")).toBeVisible();
     await captureStepScreenshot(page, "checkout-mock", "11-dark-mode-receipt-recovered-after-refresh.png");
   });
+
+  test("bilingual EN/TH switcher updates labels, persists across reload, and toggles back to EN", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Choose a Product" })).toBeVisible();
+
+    // Switch to Thai
+    await page.getByTestId("lang-switch-th").click();
+    await expect(page.getByRole("heading", { name: "เลือกสินค้า" })).toBeVisible();
+    await expect(page.getByLabel("ชื่อผู้ถือบัตร")).toBeVisible();
+    await expect(page.getByLabel("อีเมลสำหรับรับใบเสร็จ")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "th");
+
+    // Verify persistence across reload
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "เลือกสินค้า" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "th");
+
+    // Switch back to English
+    await page.getByTestId("lang-switch-en").click();
+    await expect(page.getByRole("heading", { name: "Choose a Product" })).toBeVisible();
+    await expect(page.getByLabel("Cardholder Name")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  });
 });

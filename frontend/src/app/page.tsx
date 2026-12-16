@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { CatalogSelector } from "@/components/payment/CatalogSelector";
 import { CheckoutForm } from "@/components/payment/CheckoutForm";
 import { ErrorAlert } from "@/components/payment/ErrorAlert";
@@ -11,6 +12,7 @@ import {
   bootstrapCheckoutSession,
   fetchCatalogSKUs,
 } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 import type {
   CatalogSKU,
   CheckoutSessionResponse,
@@ -18,6 +20,7 @@ import type {
 } from "@/types/payment";
 
 export default function CheckoutPage() {
+  const { t } = useLanguage();
   const [catalog, setCatalog] = useState<CatalogSKU[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [order, setOrder] = useState<CheckoutSessionResponse | null>(null);
@@ -100,7 +103,7 @@ export default function CheckoutPage() {
     <div className="min-h-screen bg-background">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[1440px] items-center px-4 py-3.5 sm:px-6 lg:px-10">
+        <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10">
           <div className="flex items-center gap-3">
             <div
               aria-hidden="true"
@@ -109,9 +112,10 @@ export default function CheckoutPage() {
               F
             </div>
             <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-              Flow Card Checkout
+              {t.appTitle}
             </h1>
           </div>
+          <LanguageSwitcher />
         </div>
       </header>
 
@@ -125,7 +129,7 @@ export default function CheckoutPage() {
 
         {loading || !order ? (
           <div className="rounded-2xl border border-border bg-surface p-12 text-center text-sm font-medium text-muted shadow-sm">
-            Loading checkout...
+            {t.loadingCheckout}
           </div>
         ) : receipt ? (
           <div className="mx-auto max-w-2xl">

@@ -18,6 +18,7 @@
 - Q: หน้าเว็บชำระเงินควรรองรับโหมดสีแบบใด และขั้นสุดท้ายสำหรับการ deploy ขึ้นสภาพแวดล้อมทดสอบควรจัดเตรียมเฉพาะไฟล์ตั้งค่ากับคู่มือ หรือให้ดำเนินการ deploy จริงเมื่อมี credentials พร้อม? → A: Support both light and dark color modes following the user's device preference with legible contrast across all inputs, and prepare full hosted test-mode deployment configuration/instructions with live test-mode deployment executed once local verification gates pass and credentials are explicitly provided and confirmed.
 - Q: ระบบควรมีหน้า Admin สำหรับตรวจสอบและเคลียร์ข้อมูลหรือไม่? → A: Yes — include a password-protected Admin Dashboard (`/admin`) where administrators can inspect orders, payment attempts (masked card brand and last 4 digits only; never PAN, CVV, or card expiry), and processed webhook events, plus a fail-closed `"Clear Test Data"` action restricted strictly to non-production test environments (preserving the seeded catalog).
 - Q: หลังชำระเงินสำเร็จ ระบบควรรองรับการพิมพ์/ดาวน์โหลดใบเสร็จ PDF และการส่งใบเสร็จพร้อมลิงก์ดาวน์โหลดผ่านอีเมลหรือไม่? → A: Yes — once payment reaches server-confirmed `succeeded`, customers can Print/Save PDF directly from the receipt view, download a server-generated PDF (`receipt.pdf`), and send the receipt to their specified email address with a time-limited HMAC-signed download link (omitting PAN, CVV, and card expiration date).
+- Q: หน้าเว็บควรรองรับการสลับภาษาอังกฤษและภาษาไทยหรือไม่? → A: Yes — provide an instant English / Thai (`EN / ไทย`) language switcher in the header across Checkout (`/`), Printable Receipt (`/receipt/[id]`), and Admin Console (`/admin`), defaulting to English (`en`) and persisting the chosen UI locale across page reloads.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -171,6 +172,7 @@ After a guest customer's payment reaches server-confirmed settlement (`succeeded
 - **FR-021**: For server-confirmed (`succeeded`) payments only, the system MUST provide `"Print / Save PDF"` (with print-optimized styling) and `"Download PDF"` actions backed by a server-generated `application/pdf` receipt containing transaction reference, item name, THB amount, cardholder name, email, and masked card summary (`**** 4242` or fallback), strictly omitting PAN, CVV, card expiration date, and `clientSecret`.
 - **FR-022**: System MUST support time-limited cryptographically signed receipt download links (HMAC-SHA256 bound to `payment_id`, 7-day TTL, verified with constant-time comparison) so a customer can download or view their confirmed receipt (`/receipt/:id?token=...` and `/api/v1/payments/:id/receipt.pdf?token=...`) from email without requiring the original guest session cookie, while rejecting unsigned, expired, or tampered tokens.
 - **FR-023**: System MUST provide an `"Email Receipt"` action (authenticated to the owning guest session, only for `succeeded` payments) that sends the receipt summary and signed download link to the payment's recorded email address via configured outbound email provider (Resend API or SMTP), falling back cleanly to preview mode when no outbound email credentials are configured in test/local environments.
+- **FR-024**: System MUST provide an accessible English / Thai (`EN` / `ไทย`) language switcher across the Checkout page, Printable Receipt page, and Admin Console, defaulting to English (`en`), translating all user-facing headings, form labels, inline validation messages, status banners, and receipt labels, and persisting the non-sensitive language preference across page reloads.
 
 ### Key Entities
 
@@ -192,6 +194,7 @@ After a guest customer's payment reaches server-confirmed settlement (`succeeded
 - **SC-006**: Customers can navigate and complete the entire checkout flow using keyboard-only controls on both desktop and mobile viewports without focus traps or unlabeled fields.
 - **SC-007**: 100% of unauthenticated requests to admin endpoints are rejected, authenticated admins can inspect orders/payments/webhooks and clear test data in test mode without removing catalog items, and 100% of clear-data requests under production or live payment configuration are rejected.
 - **SC-008**: 100% of confirmed payments can generate a valid `application/pdf` receipt and time-limited signed download link (accessible cross-session with valid token, rejected with invalid/missing token), with 0 raw PAN, CVV, card expiry, or `clientSecret` present in the PDF or email payload.
+- **SC-009**: Switching between `EN` and `ไทย` updates all primary UI labels immediately across Checkout, Receipt, and Admin views and persists cleanly across page refresh without storing any sensitive data.
 
 ## Assumptions
 

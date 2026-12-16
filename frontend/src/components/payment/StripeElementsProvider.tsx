@@ -11,6 +11,7 @@ import {
   useElements,
   useStripe,
 } from "@stripe/react-stripe-js";
+import { useLanguage } from "@/lib/i18n";
 
 export interface CardFieldsState {
   numberComplete: boolean;
@@ -68,6 +69,7 @@ interface InnerProps {
 }
 
 function StripeElementsInner({ children }: InnerProps) {
+  const { t } = useLanguage();
   const stripe = useStripe();
   const elements = useElements();
   const isDark = usePrefersDark();
@@ -153,7 +155,7 @@ function StripeElementsInner({ children }: InnerProps) {
               htmlFor="stripe-card-number"
               className="mb-1.5 block text-sm font-medium text-foreground"
             >
-              Card Number
+              {t.cardNumberLabel}
             </label>
             <div
               id="stripe-card-number"
@@ -183,7 +185,7 @@ function StripeElementsInner({ children }: InnerProps) {
                 htmlFor="stripe-card-expiry"
                 className="mb-1.5 block text-sm font-medium text-foreground"
               >
-                Expiration Date (MM/YY)
+                {t.expiryLabel}
               </label>
               <div
                 id="stripe-card-expiry"
@@ -212,7 +214,7 @@ function StripeElementsInner({ children }: InnerProps) {
                 htmlFor="stripe-card-cvc"
                 className="mb-1.5 block text-sm font-medium text-foreground"
               >
-                CVV
+                {t.cvvLabel}
               </label>
               <div
                 id="stripe-card-cvc"

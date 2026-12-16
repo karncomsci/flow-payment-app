@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useLanguage } from "@/lib/i18n";
 import { formatTHB, type CatalogSKU } from "@/types/payment";
 
 interface CatalogSelectorProps {
@@ -18,6 +19,7 @@ export function CatalogSelector({
   disabled = false,
   onSelect,
 }: CatalogSelectorProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
 
@@ -44,24 +46,24 @@ export function CatalogSelector({
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="inline-flex items-center rounded-full bg-surface-subtle px-2.5 py-0.5 text-xs font-semibold text-primary">
-            Step 1 of 2
+            {t.step1Badge}
           </span>
           <h2 className="mt-1.5 text-xl font-bold tracking-tight text-foreground">
-            Choose a Product
+            {t.chooseProduct}
           </h2>
           <p className="text-sm text-muted">
-            Server-priced catalog ({items.length} items, ฿10.00–฿199.00 THB)
+            {t.catalogSubtitle(items.length)}
           </p>
         </div>
         <span className="rounded-full border border-border bg-surface-subtle px-3.5 py-1 text-xs font-semibold text-primary">
-          Showing {filtered.length} of {items.length}
+          {t.showingCount(filtered.length, items.length)}
         </span>
       </div>
 
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-12">
         <div className="sm:col-span-8">
           <label htmlFor="catalog-search" className="sr-only">
-            Search catalog items
+            {t.searchCatalogLabel}
           </label>
           <input
             id="catalog-search"
@@ -69,13 +71,13 @@ export function CatalogSelector({
             value={search}
             disabled={disabled}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by item name or SKU..."
+            placeholder={t.searchCatalogPlaceholder}
             className="h-11 w-full rounded-xl border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted transition focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
           />
         </div>
         <div className="sm:col-span-4">
           <label htmlFor="catalog-category" className="sr-only">
-            Filter by category
+            {t.filterCategoryLabel}
           </label>
           <select
             id="catalog-category"
@@ -84,7 +86,7 @@ export function CatalogSelector({
             onChange={(e) => setCategory(e.target.value)}
             className="h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-foreground transition focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60"
           >
-            <option value="ALL">All Categories</option>
+            <option value="ALL">{t.allCategories}</option>
             {categories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
@@ -101,7 +103,7 @@ export function CatalogSelector({
       >
         {filtered.length === 0 ? (
           <p className="col-span-full rounded-xl border border-dashed border-border bg-background p-8 text-center text-sm text-muted">
-            No catalog items match your search.
+            {t.noCatalogMatch}
           </p>
         ) : (
           filtered.map((item) => {
@@ -146,7 +148,7 @@ export function CatalogSelector({
                 </div>
 
                 <div className="mt-3 flex items-baseline justify-between border-t border-border/70 pt-2.5">
-                  <span className="text-[11px] text-muted">Server price</span>
+                  <span className="text-[11px] text-muted">{t.serverPrice}</span>
                   <span className="text-sm font-bold text-primary">
                     {formatTHB(item.amountMinor)}
                   </span>
